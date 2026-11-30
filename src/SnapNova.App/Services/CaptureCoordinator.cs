@@ -438,6 +438,8 @@ public sealed class CaptureCoordinator(UiSettings settings, FfmpegGate ffmpeg, A
         _primaryDevice = device;
         _primaryArea = area;
         _recorder.Failed += log => Dispatcher.UIThread.Post(() => _ = FailAsync(log));
+        _recorder.Interrupted += interrupted => Dispatcher.UIThread.Post(() =>
+            host.ShowToast(Loc.T(interrupted ? "RecInterrupted" : "RecContinued")));
         _recorder.DroppedFramesChanged += _ => Dispatcher.UIThread.Post(UpdateDropped);
         Recording = RecordingState.Recording;
         StateChanged?.Invoke();
@@ -488,7 +490,7 @@ public sealed class CaptureCoordinator(UiSettings settings, FfmpegGate ffmpeg, A
             {
                 _diskTimer?.Stop();
                 host.ShowToast(Loc.T("DiskFullStopped"));
-                _ = StopRecordingAsync();
+                StopRecordingAsync().Forget();
             }
         });
         _diskTimer.Start();
@@ -548,7 +550,7 @@ public sealed class CaptureCoordinator(UiSettings settings, FfmpegGate ffmpeg, A
             return;
         }
 
-        _ = TogglePauseAsync(_recorder);
+        TogglePauseAsync(_recorder).Forget();
     }
 
     private async Task TogglePauseAsync(VideoRecorder recorder)
@@ -818,16 +820,21 @@ public sealed class CaptureCoordinator(UiSettings settings, FfmpegGate ffmpeg, A
         }
 
         var template = new RecordingTemplate { Name = name };
-        template.Areas.Add(new TemplateArea
+        var monitors = OperatingSystem.IsWindows() ? ScreenCapture.Monitors() : Array.Empty<MonitorInfo>();
+        TemplateArea Area(string device, ScreenRect area, SecondaryAudio audio)
         {
-            Monitor = _primaryDevice, X = _primaryArea.X, Y = _primaryArea.Y, Width = _primaryArea.Width, Height = _primaryArea.Height
-        });
+            var bounds = monitors.FirstOrDefault(m => m.DeviceName == device)?.Bounds;
+            return new TemplateArea
+            {
+                Monitor = device, X = area.X, Y = area.Y, Width = area.Width, Height = area.Height, Audio = audio,
+                MonitorWidth = bounds?.Width ?? 0, MonitorHeight = bounds?.Height ?? 0
+            };
+        }
+
+        template.Areas.Add(Area(_primaryDevice, _primaryArea, SecondaryAudio.None));
         foreach (var s in _secondary.OrderBy(s => s.Number))
         {
-            template.Areas.Add(new TemplateArea
-            {
-                Monitor = s.Device, X = s.Area.X, Y = s.Area.Y, Width = s.Area.Width, Height = s.Area.Height, Audio = s.Audio
-            });
+            template.Areas.Add(Area(s.Device, s.Area, s.Audio));
         }
 
         settings.Templates.RemoveAll(t => string.Equals(t.Name, name, StringComparison.CurrentCultureIgnoreCase));
@@ -873,10 +880,9 @@ public sealed class CaptureCoordinator(UiSettings settings, FfmpegGate ffmpeg, A
                 return;
             }
 
-            ScreenRect Clamp(TemplateArea a, ScreenRect bounds) => new ScreenRect(
-                Math.Clamp(a.X, 0, bounds.Width - 16), Math.Clamp(a.Y, 0, bounds.Height - 16),
-                Math.Min(a.Width, bounds.Width - Math.Clamp(a.X, 0, bounds.Width - 16)),
-                Math.Min(a.Height, bounds.Height - Math.Clamp(a.Y, 0, bounds.Height - 16))).EvenSize();
+            // Resolution changed since saving: areas are scaled proportionally, then kept inside the monitor.
+            ScreenRect Clamp(TemplateArea a, ScreenRect bounds) => TemplateGeometry.Map(
+                new ScreenRect(a.X, a.Y, a.Width, a.Height), a.MonitorWidth, a.MonitorHeight, bounds.Width, bounds.Height);
 
             var first = usable[0];
             var firstArea = Clamp(first.Area, first.Monitor!.Bounds);

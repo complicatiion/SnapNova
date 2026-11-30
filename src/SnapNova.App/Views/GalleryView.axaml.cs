@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using SnapNova.App.ViewModels;
+using SnapNova.App.Services;
 
 namespace SnapNova.App.Views;
 
@@ -25,6 +26,14 @@ public partial class GalleryView : UserControl
         if (sender is Control { DataContext: GalleryItemViewModel item })
         {
             Vm?.EnsureThumbnail(item);
+        }
+    }
+
+    private void OnCardUnloaded(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: GalleryItemViewModel item })
+        {
+            Vm?.CancelThumbnail(item);
         }
     }
 
@@ -62,16 +71,16 @@ public partial class GalleryView : UserControl
                 vm.SelectAll();
                 break;
             case Key.C when ctrl:
-                _ = vm.CopyAsync(null);
+                vm.CopyAsync(null).Forget();
                 break;
             case Key.V when ctrl:
-                _ = vm.PasteAsync();
+                vm.PasteAsync().Forget();
                 break;
             case Key.Delete:
-                _ = vm.DeleteAsync(null);
+                vm.DeleteAsync(null).Forget();
                 break;
             case Key.F2:
-                _ = vm.RenameAsync(null);
+                vm.RenameAsync(null).Forget();
                 break;
             case Key.Enter:
                 vm.Open(null);

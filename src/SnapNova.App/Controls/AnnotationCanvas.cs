@@ -257,16 +257,9 @@ public sealed class AnnotationCanvas : Control
             canvas.Translate((float)origin.X, (float)origin.Y);
             canvas.Scale((float)scale);
 
-            // Soft shadow under the image.
-            using (var shadow = new SKPaint { Color = new SKColor(0, 0, 0, 90), ImageFilter = SKImageFilter.CreateBlur(12, 12) })
-            {
-                canvas.DrawRect(SKRect.Create(0, 4, frame.Source.Width, frame.Source.Height), shadow);
-            }
-
-            using (var sampling = new SKPaint { FilterQuality = scale < 1 ? SKFilterQuality.Medium : SKFilterQuality.None })
-            {
-                canvas.DrawBitmap(frame.Source, 0, 0, sampling);
-            }
+            // Soft shadow under the image (paint and blur filter are created once, not per frame).
+            canvas.DrawRect(SKRect.Create(0, 4, frame.Source.Width, frame.Source.Height), Paints.Shadow);
+            canvas.DrawBitmap(frame.Source, 0, 0, scale < 1 ? Paints.Smooth : Paints.Sharp);
 
             AnnotationRenderer.Draw(canvas, frame.Source, frame.Shapes, drawSource: false);
             if (frame.Preview is not null)
@@ -898,4 +891,12 @@ public sealed class AnnotationCanvas : Control
         box.SetFromPoints(a.X, a.Y, b.X, b.Y);
         return box;
     }
+}
+
+/// <summary>Paints the canvas uses on every frame. Only read on the render thread – never changed after creation.</summary>
+internal static class Paints
+{
+    public static readonly SKPaint Shadow = new() { Color = new SKColor(0, 0, 0, 90), ImageFilter = SKImageFilter.CreateBlur(12, 12) };
+    public static readonly SKPaint Smooth = new() { FilterQuality = SKFilterQuality.Medium };
+    public static readonly SKPaint Sharp = new() { FilterQuality = SKFilterQuality.None };
 }

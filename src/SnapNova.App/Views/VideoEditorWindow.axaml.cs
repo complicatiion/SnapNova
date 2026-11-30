@@ -16,6 +16,7 @@ namespace SnapNova.App.Views;
 public partial class VideoEditorWindow : Window
 {
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(100) };
+    private readonly DispatcherTimer _fit = new() { Interval = TimeSpan.FromMilliseconds(300) };
     private WriteableBitmap? _bitmap;
     private bool _dragging;
 
@@ -29,7 +30,18 @@ public partial class VideoEditorWindow : Window
     {
         DataContext = vm;
         vm.PickTarget = PickTargetAsync;
-        vm.Player.FrameReady += frame => Dispatcher.UIThread.Post(() => Show(vm, frame));
+        // Only the newest frame is shown; while the UI is busy, older frames are simply replaced (no queue).
+        vm.Player.FrameAvailable += () => Dispatcher.UIThread.Post(() => Show(vm), DispatcherPriority.Render);
+        _fit.Tick += async (_, _) =>
+        {
+            _fit.Stop();
+            await vm.FitPreviewAsync(PreviewPixels());
+        };
+        FrameHost.SizeChanged += (_, _) =>
+        {
+            _fit.Stop();
+            _fit.Start();
+        };
         _timer.Tick += (_, _) =>
         {
             if (!_dragging)
@@ -66,23 +78,57 @@ public partial class VideoEditorWindow : Window
                 Position = new PixelPoint(area.X + (int)((area.Width - Width * scale) / 2), area.Y + (int)((area.Height - Height * scale) / 2));
             }
 
-            // Preview in native resolution, at most the pixel size of this screen (earlier: 720p – that made videos look soft).
-            var maxWidth = screen?.Bounds.Width ?? 1920;
-            var maxHeight = screen?.Bounds.Height ?? 1080;
-            if (!await vm.OpenAsync(Math.Max(1280, maxWidth), Math.Max(720, maxHeight)))
+            // Decoded in the size the preview really has on screen (sharp, but no more data than needed); resizing the window
+            // or going full screen decodes in the new size.
+            await Task.Yield();
+            var (maxWidth, maxHeight) = PreviewPixels();
+            if (!await vm.OpenAsync(maxWidth, maxHeight))
             {
                 vm.Status = Loc.T("VedOpenFailed");
             }
         };
+        // Closing during an export: ask, then cancel it (FFmpeg kept writing the file before).
+        var confirmed = false;
+        Closing += async (_, e) =>
+        {
+            if (!vm.IsBusy || confirmed)
+            {
+                return;
+            }
+
+            e.Cancel = true;
+            if (await DialogWindow.ShowAsync(this, Loc.T("VedCloseBusyTitle"), Loc.T("VedCloseBusyText"), Loc.T("VedCloseBusyYes"), danger: true))
+            {
+                confirmed = true;
+                vm.CancelRunningExport();
+                Close();
+            }
+        };
+
         Closed += (_, _) =>
         {
             _timer.Stop();
+            _fit.Stop();
             vm.Dispose();
         };
     }
 
-    private void Show(VideoEditorViewModel vm, byte[] frame)
+    /// <summary>Visible preview area in device pixels.</summary>
+    private (int Width, int Height) PreviewPixels()
     {
+        var scale = RenderScaling;
+        var width = (int)((FrameHost.Bounds.Width - 24) * scale);
+        var height = (int)((FrameHost.Bounds.Height - 24) * scale);
+        return width < 64 || height < 64 ? (1280, 720) : (width, height);
+    }
+
+    private void Show(VideoEditorViewModel vm)
+    {
+        if (vm.Player.TakeFrame() is not { } frame)
+        {
+            return;
+        }
+
         var w = vm.Player.FrameWidth;
         var h = vm.Player.FrameHeight;
         if (frame.Length != w * h * 4)
@@ -103,9 +149,14 @@ public partial class VideoEditorWindow : Window
             }
         }
 
-        // A new Source reference forces Image to redraw the changed bitmap.
-        Frame.Source = null;
-        Frame.Source = _bitmap;
+        vm.Player.ReturnFrame(frame);
+        if (!ReferenceEquals(Frame.Source, _bitmap))
+        {
+            Frame.Source = _bitmap;
+        }
+
+        // Same bitmap, new pixels: a redraw is enough (setting Source again would re-measure the layout every frame).
+        Frame.InvalidateVisual();
     }
 
     private async Task<string?> PickTargetAsync(string name, string ext)

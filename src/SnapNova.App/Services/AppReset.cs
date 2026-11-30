@@ -62,6 +62,7 @@ public static class AppReset
     /// <summary>Does the reset. The caller restarts SnapNova afterwards.</summary>
     public static void Run(UiSettings settings, bool deleteMedia, bool removeFfmpeg)
     {
+        settings.Flush();
         settings.Frozen = true;
         if (deleteMedia)
         {

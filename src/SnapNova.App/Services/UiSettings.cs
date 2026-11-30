@@ -15,6 +15,10 @@ public sealed class TemplateArea
     public int Width { get; set; }
     public int Height { get; set; }
     public SecondaryAudio Audio { get; set; }
+
+    /// <summary>Monitor size when the template was saved (0 = saved by 0.0.8): areas follow a changed resolution.</summary>
+    public int MonitorWidth { get; set; }
+    public int MonitorHeight { get; set; }
 }
 
 /// <summary>Saved multi-recording: the first area is the main recording (its sound follows the video settings).</summary>
@@ -112,6 +116,7 @@ public enum CaptureScrollMode
 }
 
 /// <summary>All user settings: %LocalAppData%\SnapNova\settings.json (portable: .\data\settings.json).</summary>
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA1001", Justification = "One instance for the app lifetime; Flush on exit.")]
 public sealed class UiSettings
 {
     private static readonly JsonSerializerOptions Json = new()
@@ -138,8 +143,17 @@ public sealed class UiSettings
     // ---------------------------------------------------------------- general
     public string? Language { get; set; }
 
-    /// <summary>"dark" (default), "light" or "system".</summary>
-    public string Theme { get; set; } = "dark";
+    /// <summary>"mica-dark" (default), "mica-light", "dark", "light" (SnapNova) or "system" – see ThemeCatalog.</summary>
+    public string Theme { get; set; } = SnapNova.Core.Theming.ThemeCatalog.Default;
+
+    /// <summary>"orange" (SnapNova, default) or "windows" (accent colour of Windows).</summary>
+    public string Accent { get; set; } = "orange";
+
+    /// <summary>2 = moved to the Mica themes (0.1.1 switches every installation to Mica Dark once).</summary>
+    public int ThemeVersion { get; set; }
+
+    /// <summary>Info symbols (i) with short explanations in the settings – off by default (setup checkbox).</summary>
+    public bool ShowHints { get; set; }
     public DisplayProfile Display { get; set; } = DisplayProfile.Auto;
     public bool StartWithWindows { get; set; }
     public bool StartInTray { get; set; } = true;
@@ -317,18 +331,49 @@ public sealed class UiSettings
                 return settings;
             }
         }
-        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
+        catch (JsonException e)
         {
-            // Damaged file: start with defaults (the file is overwritten at the next save).
+            // Damaged file: keep a copy instead of overwriting it with defaults at the next save.
+            try
+            {
+                File.Copy(FilePath, BrokenFilePath, overwrite: true);
+            }
+            catch (Exception copy) when (copy is IOException or UnauthorizedAccessException)
+            {
+            }
+
+            AppLog.Crash("Settings file damaged, defaults used", e);
+            return new UiSettings { WasDamaged = true };
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            AppLog.Crash("Settings file not readable, defaults used", e);
         }
 
         return new UiSettings();
     }
 
+    public static string BrokenFilePath => Path.Combine(AppEnvironment.DataDirectory, "settings.broken.json");
+
+    /// <summary>The settings file could not be read; a copy is in settings.broken.json (notice at the start).</summary>
+    [JsonIgnore]
+    public bool WasDamaged { get; private set; }
+
+    private readonly Lock _saveGate = new();
+    private string? _pending;
+    private Timer? _saveTimer;
+
+    /// <summary>Diagnostic log: warnings and handled errors are written to the local log (crashes always are).</summary>
+    public bool DiagnosticLog { get; set; }
+
     /// <summary>Set by "Reset SnapNova": no later save may bring the old settings back.</summary>
     [JsonIgnore]
     public bool Frozen { get; set; }
 
+    /// <summary>
+    /// Applies at once (<see cref="Changed"/>), writes the file 300 ms later: a slider or a dragged toolbar produce many
+    /// saves in a row, only the last one is written. <see cref="Flush"/> writes pending changes (exit, reset).
+    /// </summary>
     public void Save()
     {
         if (Frozen)
@@ -336,18 +381,41 @@ public sealed class UiSettings
             return;
         }
 
-        try
+        var json = JsonSerializer.Serialize(this, Json);
+        lock (_saveGate)
         {
-            Directory.CreateDirectory(AppEnvironment.DataDirectory);
-            var temp = FilePath + ".tmp";
-            File.WriteAllText(temp, JsonSerializer.Serialize(this, Json));
-            File.Move(temp, FilePath, overwrite: true);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            // Read-only data folder: settings apply for this session only.
+            _pending = json;
+            _saveTimer ??= new Timer(_ => Flush());
+            _saveTimer.Change(300, Timeout.Infinite);
         }
 
         Changed?.Invoke();
+    }
+
+    public void Flush()
+    {
+        string? json;
+        lock (_saveGate)
+        {
+            json = _pending;
+            _pending = null;
+            if (json is null || Frozen)
+            {
+                return;
+            }
+
+            try
+            {
+                Directory.CreateDirectory(AppEnvironment.DataDirectory);
+                var temp = FilePath + ".tmp";
+                File.WriteAllText(temp, json);
+                File.Move(temp, FilePath, overwrite: true);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // Read-only data folder: settings apply for this session only.
+                AppLog.Warn($"Settings not saved: {e.Message}");
+            }
+        }
     }
 }

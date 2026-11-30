@@ -87,6 +87,15 @@ internal static class Program
         }
 
         Initial = request;
+
+        // Last line of defence: unexpected errors are written to the log (always local) before SnapNova ends.
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => Services.AppLog.Crash("Unhandled", e.ExceptionObject as Exception);
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            Services.AppLog.Crash("Unobserved task", e.Exception.GetBaseException());
+            e.SetObserved();
+        };
+
         using var server = new CancellationTokenSource();
         _ = Task.Run(() => ListenAsync(server.Token));
 

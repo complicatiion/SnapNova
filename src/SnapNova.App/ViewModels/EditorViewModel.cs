@@ -47,8 +47,10 @@ public enum EditorPanel
 public sealed partial class EditorViewModel : ObservableObject, IDisposable
 {
     private readonly UiSettings _settings;
-    private readonly Stack<string> _undo = new();
-    private readonly Stack<string> _redo = new();
+    // 100 steps: each one holds the whole document (incl. recognized text), so an endless history would grow without limit.
+    private const int UndoSteps = 100;
+    private readonly BoundedStack<string> _undo = new(UndoSteps);
+    private readonly BoundedStack<string> _redo = new(UndoSteps);
     private readonly byte[] _originalPng;
 
     private EditorViewModel(UiSettings settings, string path, byte[] originalPng, SKBitmap source, AnnotationDocument document)
@@ -535,12 +537,25 @@ public sealed partial class EditorViewModel : ObservableObject, IDisposable
         ViewResetRequested?.Invoke();
     }
 
-    [RelayCommand]
-    private void Copy()
+    /// <summary>Ctrl+C: burning in, PNG encoding and the clipboard (which may be locked by another app for a moment) run
+    /// in the background – with a 4K screenshot the window froze for a moment before.</summary>
+    [RelayCommand(AllowConcurrentExecutions = false)]
+    private async Task CopyAsync()
     {
-        using var flat = AnnotationRenderer.Flatten(Source, Document);
-        var png = AnnotationRenderer.Encode(flat, SKEncodedImageFormat.Png);
-        var ok = OperatingSystem.IsWindows() && ClipboardImage.Set(AnnotationRenderer.ToPixelImage(flat), png, _settings.ExcludeFromClipboardHistory);
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var document = AnnotationDocument.FromJson(Document.ToJson()); // snapshot: editing may continue meanwhile
+        var source = Source;
+        var exclude = _settings.ExcludeFromClipboardHistory;
+        var ok = await Task.Run(() =>
+        {
+            using var flat = AnnotationRenderer.Flatten(source, document);
+            var png = AnnotationRenderer.Encode(flat, SKEncodedImageFormat.Png);
+            return ClipboardImage.Set(AnnotationRenderer.ToPixelImage(flat), png, exclude);
+        });
         Notify?.Invoke(Loc.T(ok ? "EdCopied" : "EdCopyFailed"));
     }
 

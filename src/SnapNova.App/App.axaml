@@ -15,17 +15,9 @@
     </ResourceDictionary>
   </Application.Resources>
 
-  <!-- Pages of the main window -->
+  <!-- Pages of the main window: each view is built once and reused (switching pages no longer rebuilds the settings) -->
   <Application.DataTemplates>
-    <DataTemplate DataType="vm:GalleryViewModel">
-      <views:GalleryView />
-    </DataTemplate>
-    <DataTemplate DataType="vm:SettingsViewModel">
-      <views:SettingsView />
-    </DataTemplate>
-    <DataTemplate DataType="vm:AboutViewModel">
-      <views:AboutView />
-    </DataTemplate>
+    <views:PageViewCache />
   </Application.DataTemplates>
 
   <Application.Styles>

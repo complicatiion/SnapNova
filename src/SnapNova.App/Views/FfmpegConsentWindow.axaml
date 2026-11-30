@@ -32,7 +32,7 @@
       </Expander>
 
       <!-- Consent: one line, switch right -->
-      <Border Classes="raised" CornerRadius="10" Padding="16,8" IsVisible="{Binding !IsWorking}">
+      <Border Classes="raised" CornerRadius="{DynamicResource RadiusLarge}" Padding="16,8" IsVisible="{Binding !IsWorking}">
         <Grid ColumnDefinitions="*,Auto">
           <TextBlock Text="{DynamicResource FfmpegConsent}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
           <ToggleSwitch Grid.Column="1" IsChecked="{Binding NoticeRead}" OnContent="" OffContent="" MinWidth="0"

@@ -178,6 +178,11 @@ public sealed partial class MainViewModel : ObservableObject
 
     public void NavigateTo(PageViewModel page)
     {
+        if (CurrentPage is { } previous && !ReferenceEquals(previous, page))
+        {
+            previous.OnHidden();
+        }
+
         CurrentPage = page;
 
         // Always raised: a click on the active rail button must not leave it unchecked.

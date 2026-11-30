@@ -2,6 +2,11 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ctl="using:SnapNova.App.Controls">
 
+  <!-- Font of the theme (Mica: Segoe UI Variable) -->
+  <Style Selector=":is(Window)">
+    <Setter Property="FontFamily" Value="{DynamicResource AppFont}" />
+  </Style>
+
   <!-- ===================================================== Base -->
   <Style Selector="Window">
     <Setter Property="Background" Value="{DynamicResource BrushBgApp}" />

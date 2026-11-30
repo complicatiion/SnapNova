@@ -27,8 +27,16 @@ public static class FirstRun
         settings.MinimizeToTray = defaults.MinimizeToTray;
         settings.StartWithWindows = defaults.StartWithWindows || Autostart.IsMachineWide;
         settings.Animations = defaults.Animations;
+        settings.ShowHints = defaults.Hints;
+        if (defaults.Theme is { Length: > 0 } theme && SnapNova.Core.Theming.ThemeCatalog.All.Contains(theme))
+        {
+            settings.Theme = theme;
+        }
+
+        settings.ThemeVersion = 2; // the setup choice is not overwritten by the 0.1.1 migration
         settings.SetupDefaultsApplied = true;
         settings.Save();
+        settings.Flush(); // the app loads the file right after this
 
         // Portable copies never register themselves (marker file next to the exe, as in CLEANit).
         if (defaults.StartWithWindows && !AppEnvironment.IsPortable)

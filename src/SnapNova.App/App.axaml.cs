@@ -29,6 +29,7 @@ public partial class App : Application
     private HotkeyManager? _hotkeys;
     private CaptureCoordinator? _capture;
     private HttpClient? _http;
+    private LibraryWatcher? _libraryWatcher;
     private QuickPicker? _picker;
     private bool _exiting;
 
@@ -43,6 +44,7 @@ public partial class App : Application
         {
             _desktop = desktop;
             desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            desktop.Exit += (_, _) => _settings?.Flush(); // pending (debounced) settings
             Start();
         }
 
@@ -55,11 +57,25 @@ public partial class App : Application
         FirstRun.ApplySetupDefaults(AppEnvironment.ExecutablePath, force: false);
         _settings = UiSettings.Load();
         Loc.Apply(_settings.Language ?? Loc.Detect());
-        ThemeService.Apply(_settings.Theme);
+        if (_settings.ThemeVersion < 2)
+        {
+            // 0.1.1: every installation moves to Mica Dark once (choice of the user).
+            _settings.Theme = SnapNova.Core.Theming.ThemeCatalog.Default;
+            _settings.ThemeVersion = 2;
+            _settings.Save();
+        }
+
+        ThemeService.Apply(_settings.Theme, _settings.Accent);
 
         // Animations (Settings › General) and exact text sizes for selecting texts in the editor.
         Controls.Motion.Enabled = _settings.Animations;
-        _settings.Changed += () => Controls.Motion.Enabled = _settings.Animations;
+        AppLog.Detailed = _settings.DiagnosticLog;
+        _settings.Changed += () =>
+        {
+            Controls.Motion.Enabled = _settings.Animations;
+            AppLog.Detailed = _settings.DiagnosticLog;
+        };
+        AppLog.Info($"SnapNova {AppEnvironment.Version} started");
         Core.Annotations.TextShape.Measurer = Rendering.AnnotationRenderer.MeasureText;
 
         // .snova opens in SnapNova also without the setup (never overrides a working association; portable copies stay clean).
@@ -73,6 +89,19 @@ public partial class App : Application
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("SnapNova/" + AppEnvironment.Version);
 
         var host = new AppHost();
+
+        // An error in a click handler or binding no longer ends SnapNova: it is logged and reported once in a while.
+        var lastNotice = DateTime.MinValue;
+        Dispatcher.UIThread.UnhandledException += (_, e) =>
+        {
+            AppLog.Crash("UI", e.Exception);
+            e.Handled = true;
+            if (DateTime.UtcNow - lastNotice > TimeSpan.FromSeconds(10))
+            {
+                lastNotice = DateTime.UtcNow;
+                host.ShowToast(Loc.T("ErrUnexpected"));
+            }
+        };
         var provisioner = new FfmpegProvisioner(AppEnvironment.DataDirectory, _http);
         _gate = new FfmpegGate(provisioner, _settings);
         _capture = new CaptureCoordinator(_settings, _gate, host);
@@ -82,8 +111,14 @@ public partial class App : Application
         host.FfmpegInstalled = () => _gate.IsInstalled;
         _gate.Installed += host.RaiseFfmpegChanged;
         var thumbnails = new ThumbnailService(provisioner);
-        var gallery = new GalleryViewModel(_settings, thumbnails, host, mode => _capture.StartAsync(mode));
-        var trash = new GalleryViewModel(_settings, thumbnails, host, mode => _capture.StartAsync(mode), trashPage: true);
+        _libraryWatcher = new LibraryWatcher(_settings);
+        var gallery = new GalleryViewModel(_settings, thumbnails, host, mode => _capture.StartAsync(mode), _libraryWatcher);
+        var trash = new GalleryViewModel(_settings, thumbnails, host, mode => _capture.StartAsync(mode), _libraryWatcher, trashPage: true);
+        Task.Run(() =>
+        {
+            ThumbnailService.PruneCache();
+            StartupCleanup.Run();
+        }).Forget("StartupCleanup");
         var settingsPage = new SettingsViewModel(_settings, _hotkeys, provisioner, _gate, host, _updates);
         _vm = new MainViewModel(gallery, trash, settingsPage, new AboutViewModel(), _capture, _settings);
         _main = new MainWindow { DataContext = _vm, Settings = _settings };
@@ -146,11 +181,15 @@ public partial class App : Application
             StartTemplate: template => _ = _capture.StartTemplateAsync(template),
             CanSaveTemplate: () => _capture.CanSaveTemplate));
 
-        _ = _hotkeys.ApplyAsync();
-        _ = _updates.CheckOnStartAsync();
+        _hotkeys.ApplyAsync().Forget();
+        _updates.CheckOnStartAsync().Forget();
 
         // Parts of a recording that never finished (crash, power loss): offer to rescue them.
-        _ = RecordingRecovery.CheckAsync(_settings, _gate!, host, gallery.OnSaved);
+        RecordingRecovery.CheckAsync(_settings, _gate!, host, gallery.OnSaved).Forget();
+        if (_settings.WasDamaged)
+        {
+            host.ShowToast(Loc.T("SettingsDamaged"));
+        }
         Program.Forwarded += request => Dispatcher.UIThread.Post(() => Handle(request));
         Handle(Program.Initial);
 
@@ -170,7 +209,7 @@ public partial class App : Application
         {
             if (CaptureLibrary.KindOf(file) == LibraryItemKind.Video)
             {
-                _ = PlayVideoAsync(file);
+                PlayVideoAsync(file).Forget();
             }
             else
             {
@@ -182,7 +221,7 @@ public partial class App : Application
 
         if (request.Capture is { } mode)
         {
-            _ = _capture!.StartAsync(mode);
+            _capture!.StartAsync(mode).Forget();
             return;
         }
 
@@ -237,7 +276,7 @@ public partial class App : Application
         }
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
         {
-            _ = DialogWindow.ShowAsync(_main is { IsVisible: true } ? _main : null, Loc.T("ErrOpenTitle"), e.Message);
+            DialogWindow.ShowAsync(_main is { IsVisible: true } ? _main : null, Loc.T("ErrOpenTitle"), e.Message).Forget();
             return;
         }
 
@@ -353,6 +392,7 @@ public partial class App : Application
         _hotkeys?.Dispose();
         _capture?.Dispose();
         _http?.Dispose();
+        _libraryWatcher?.Dispose();
 
         var settings = _settings;
         await Task.Run(() => AppReset.Run(settings, choice.DeleteMedia, choice.RemoveFfmpeg));
@@ -392,10 +432,12 @@ public partial class App : Application
         }
 
         _settings.Save();
+        _settings.Flush();
         _tray?.Dispose();
         _hotkeys?.Dispose();
         _capture?.Dispose();
         _http?.Dispose();
+        _libraryWatcher?.Dispose();
         _desktop?.Shutdown();
     }
 }

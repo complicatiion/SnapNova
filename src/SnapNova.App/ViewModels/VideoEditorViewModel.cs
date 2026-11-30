@@ -62,6 +62,22 @@ public sealed partial class VideoEditorViewModel : ObservableObject, IDisposable
     [ObservableProperty] private double _position;
     [ObservableProperty] private bool _isPlaying;
     [ObservableProperty] private bool _isBusy;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasProgress))]
+    private double _exportProgress;
+
+    public bool HasProgress => ExportProgress > 0;
+
+    private CancellationTokenSource? _export;
+    private int _exportRuns = 1;
+    private int _exportRun;
+
+    /// <summary>Ends a running export; the half-written file is removed.</summary>
+    [RelayCommand]
+    private void CancelExport() => _export?.Cancel();
+
+    /// <summary>Window closes: a running export is cancelled.</summary>
+    public void CancelRunningExport() => _export?.Cancel();
     [ObservableProperty] private bool _exactCut;
     [ObservableProperty] private bool _loop;
     [ObservableProperty] private double _followZoom;
@@ -223,6 +239,25 @@ public sealed partial class VideoEditorViewModel : ObservableObject, IDisposable
     {
         Position = Math.Clamp(seconds, 0, Duration);
         if (!final)
+        {
+            return;
+        }
+
+        if (IsPlaying)
+        {
+            Player.Play(TimeSpan.FromSeconds(Position));
+        }
+        else
+        {
+            await Player.ShowFrameAsync(TimeSpan.FromSeconds(Position));
+        }
+    }
+
+    /// <summary>The preview area got a different size: decode in the new size from the current position.</summary>
+    public async Task FitPreviewAsync((int Width, int Height) pixels)
+    {
+        _previewSize = pixels;
+        if (Player.Info is null || !Player.Fit(pixels.Width, pixels.Height))
         {
             return;
         }
@@ -412,7 +447,14 @@ public sealed partial class VideoEditorViewModel : ObservableObject, IDisposable
         }
 
         IsBusy = true;
+        ExportProgress = 0;
         Status = Loc.T("VedExporting");
+        using var cancel = new CancellationTokenSource();
+        _export = cancel;
+        var ct = cancel.Token;
+        var cancelled = false;
+        _exportRun = 0;
+        _exportRuns = kind == VideoExportKind.Trim && !ExactCut && keep.Count > 1 ? keep.Count + 1 : 1;
         var temp = new List<string>();
         try
         {
@@ -458,7 +500,7 @@ public sealed partial class VideoEditorViewModel : ObservableObject, IDisposable
                         for (var i = 0; i < keep.Count; i++)
                         {
                             var part = Path.Combine(work, $"part{i}.mkv");
-                            var (partOk, partError) = await RunAsync(RecordingArguments.ExtractPart(File, keep[i], part), work);
+                            var (partOk, partError) = await RunAsync(RecordingArguments.ExtractPart(File, keep[i], part), work, keep[i].Length, ct);
                             if (!partOk)
                             {
                                 throw new IOException(partError);
@@ -475,7 +517,7 @@ public sealed partial class VideoEditorViewModel : ObservableObject, IDisposable
                     break;
             }
 
-            var (ok, error) = await RunAsync(args, workDir);
+            var (ok, error) = await RunAsync(args, workDir, Edit.KeptLength, ct);
             if (ok && overwrite)
             {
                 // Overwrite: the original goes to the recycle bin first – the cut stays undoable.
@@ -497,12 +539,23 @@ public sealed partial class VideoEditorViewModel : ObservableObject, IDisposable
                 Exported?.Invoke(target);
             }
         }
+        catch (OperationCanceledException)
+        {
+            cancelled = true;
+            Status = Loc.T("VedCancelled");
+        }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             Status = Loc.F("VedFailed", e.Message);
         }
         finally
         {
+            _export = null;
+            if (cancelled && target != File && System.IO.File.Exists(target))
+            {
+                temp.Add(target); // half-written result
+            }
+
             foreach (var file in temp)
             {
                 try
@@ -533,6 +586,7 @@ public sealed partial class VideoEditorViewModel : ObservableObject, IDisposable
             }
 
             IsBusy = false;
+            ExportProgress = 0;
         }
     }
 
@@ -556,7 +610,9 @@ public sealed partial class VideoEditorViewModel : ObservableObject, IDisposable
         }
     }
 
-    private async Task<(bool Ok, string Error)> RunAsync(IReadOnlyList<string> args, string workDir)
+    /// <summary>Runs FFmpeg; progress from its "time=" lines (expected output length in seconds). Cancelling ends FFmpeg
+    /// and throws <see cref="OperationCanceledException"/>.</summary>
+    private async Task<(bool Ok, string Error)> RunAsync(IReadOnlyList<string> args, string workDir, double length, CancellationToken ct)
     {
         var info = new ProcessStartInfo(_ffmpeg)
         {
@@ -565,6 +621,12 @@ public sealed partial class VideoEditorViewModel : ObservableObject, IDisposable
             RedirectStandardError = true,
             WorkingDirectory = workDir
         };
+        // Progress lines even with "-loglevel error".
+        if (!args.Contains("-stats"))
+        {
+            info.ArgumentList.Add("-stats");
+        }
+
         foreach (var arg in args)
         {
             info.ArgumentList.Add(arg);
@@ -579,9 +641,60 @@ public sealed partial class VideoEditorViewModel : ObservableObject, IDisposable
             }
 
             JobObject.Shared.Add(process);
-            var error = await process.StandardError.ReadToEndAsync();
-            await process.WaitForExitAsync();
-            var last = error.Split('\n', StringSplitOptions.RemoveEmptyEntries).LastOrDefault()?.Trim() ?? "";
+            using var kill = ct.Register(() =>
+            {
+                try
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+                catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception)
+                {
+                }
+            });
+
+            // stderr line by line: progress, and only the last lines are kept (long exports wrote megabytes before).
+            var last = "";
+            var reader = process.StandardError;
+            var buffer = new char[4096];
+            var line = new System.Text.StringBuilder();
+            int read;
+            while ((read = await reader.ReadAsync(buffer)) > 0)
+            {
+                for (var i = 0; i < read; i++)
+                {
+                    var c = buffer[i];
+                    if (c is '\r' or '\n')
+                    {
+                        if (line.Length > 0)
+                        {
+                            var text = line.ToString();
+                            line.Clear();
+                            if (RecordingArguments.ProgressSeconds(text) is { } seconds && length > 0)
+                            {
+                                var part = Math.Clamp(seconds / length, 0, 1);
+                                var run = _exportRun;
+                                Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                                {
+                                    ExportProgress = Math.Round((run + part) / Math.Max(1, _exportRuns) * 100);
+                                    Status = Loc.F("VedExportingPercent", ExportProgress);
+                                });
+                            }
+                            else
+                            {
+                                last = text.Trim();
+                            }
+                        }
+                    }
+                    else if (line.Length < 2000)
+                    {
+                        line.Append(c);
+                    }
+                }
+            }
+
+            await process.WaitForExitAsync(CancellationToken.None);
+            ct.ThrowIfCancellationRequested();
+            _exportRun++;
             return (process.ExitCode == 0, last);
         }
         catch (System.ComponentModel.Win32Exception e)

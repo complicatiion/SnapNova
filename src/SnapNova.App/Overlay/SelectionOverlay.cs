@@ -9,6 +9,7 @@ using Avalonia.Platform;
 using SnapNova.App.Localization;
 using SnapNova.Core.Capture;
 using SnapNova.Platform.Windows.Automation;
+using SnapNova.App.Services;
 
 namespace SnapNova.App.Overlay;
 
@@ -206,7 +207,7 @@ internal sealed class SelectionSurface : Control
             _elementMode = e.KeyModifiers.HasFlag(KeyModifiers.Control) && _elements is not null && !_windowOnly;
             if (_elementMode && _hoverWindow is { } w)
             {
-                _ = QueryElementAsync(w.Handle, vx, vy);
+                QueryElementAsync(w.Handle, vx, vy).Forget();
             }
             else
             {

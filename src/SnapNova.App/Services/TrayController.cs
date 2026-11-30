@@ -18,8 +18,9 @@ namespace SnapNova.App.Services;
 public sealed class TrayController : IDisposable
 {
     // Native tray menus follow the Windows menu theme, not the app theme: neutral icons, brand orange for captures.
-    private static readonly Color IconColor = Color.Parse("#8A8A93");
-    private static readonly Color AccentColor = Color.Parse("#FF8C00");
+    // Menu icons follow the SnapNova theme (the menu itself does as well – MenuTheme).
+    private static Color IconColor => SnapNova.Core.Theming.ThemeCatalog.IsDark(ThemeService.Current) ? Color.Parse("#C5C5C5") : Color.Parse("#5F5F5F");
+    private static Color AccentColor => ThemeService.AccentColor;
     private static readonly Color RecordColor = Color.Parse("#E53935");
 
     // The tray flyout and the taskbar hover state must be gone before the screen is frozen.
@@ -36,6 +37,7 @@ public sealed class TrayController : IDisposable
     private readonly TrayActions _actions;
     private readonly TrayIcon _trayIcon;
     private readonly WindowIcon _idleIcon;
+    private readonly WindowIcon _idleIconDark;
     private readonly WindowIcon _recordingIcon;
     private readonly WindowIcon _pausedIcon;
 
@@ -45,6 +47,7 @@ public sealed class TrayController : IDisposable
         _settings = settings;
         _actions = actions;
         _idleIcon = LoadIcon("tray.ico");
+        _idleIconDark = LoadIcon("tray-dark.ico");
         _recordingIcon = LoadIcon("tray-recording.ico");
         _pausedIcon = LoadIcon("tray-paused.ico");
 
@@ -54,6 +57,7 @@ public sealed class TrayController : IDisposable
 
         _capture.StateChanged += Update;
         _settings.Changed += Update;
+        ThemeService.Applied += OnThemeApplied;
         Update();
     }
 
@@ -71,7 +75,7 @@ public sealed class TrayController : IDisposable
                     // Native tray menus cannot be opened from code in Avalonia: the right click shows it.
                     break;
                 default:
-                    _ = _capture.StopRecordingAsync();
+                    _capture.StopRecordingAsync().Forget();
                     break;
             }
 
@@ -107,7 +111,7 @@ public sealed class TrayController : IDisposable
             return;
         }
 
-        _ = StartAfterSettleAsync(mode);
+        StartAfterSettleAsync(mode).Forget();
     }
 
     private async Task StartAfterSettleAsync(CaptureMode mode)
@@ -126,7 +130,9 @@ public sealed class TrayController : IDisposable
     private void Update()
     {
         var recording = _capture.Recording is RecordingState.Recording or RecordingState.Paused;
-        _trayIcon.Icon = _capture.Recording == RecordingState.Paused ? _pausedIcon : recording ? _recordingIcon : _idleIcon;
+        // Idle icon: grey on a dark taskbar, dark grey on a light one (the taskbar follows Windows, not SnapNova).
+        var idle = OperatingSystem.IsWindows() && SnapNova.Platform.Windows.Shell.MenuTheme.TaskbarIsLight() ? _idleIconDark : _idleIcon;
+        _trayIcon.Icon = _capture.Recording == RecordingState.Paused ? _pausedIcon : recording ? _recordingIcon : idle;
         _trayIcon.ToolTipText = recording
             ? "SnapNova – " + Loc.T(_capture.Recording == RecordingState.Paused ? "TrayPaused" : "TrayRecording") + " – " + Loc.T("TrayClick" + _settings.TrayRecordingClick)
             : "SnapNova – " + Loc.T("TrayTip" + _settings.TrayDefaultAction);
@@ -253,8 +259,11 @@ public sealed class TrayController : IDisposable
         return new WindowIcon(stream);
     }
 
+    private void OnThemeApplied() => Avalonia.Threading.Dispatcher.UIThread.Post(Update);
+
     public void Dispose()
     {
+        ThemeService.Applied -= OnThemeApplied;
         _capture.StateChanged -= Update;
         _settings.Changed -= Update;
         _trayIcon.IsVisible = false;

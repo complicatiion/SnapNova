@@ -388,21 +388,20 @@ public static class AnnotationRenderer
             return;
         }
 
-        using var subset = new SKBitmap();
-        if (!source.ExtractSubset(subset, area))
+        // The scaled patch is cached per image and area: the editor redraws on every mouse move.
+        var smooth = RedactCache.Get(source, area, 0, () =>
         {
-            return;
-        }
+            using var subset = new SKBitmap();
+            if (!source.ExtractSubset(subset, area))
+            {
+                return null;
+            }
 
-        // About 1 pixel per 10 source pixels: details of letters cannot survive this.
-        var tiny = new SKImageInfo(Math.Max(1, area.Width / 10), Math.Max(1, area.Height / 10), SKColorType.Bgra8888, SKAlphaType.Premul);
-        using var small = subset.Resize(tiny, SKFilterQuality.Medium);
-        if (small is null)
-        {
-            return;
-        }
-
-        using var smooth = small.Resize(new SKImageInfo(area.Width, area.Height, SKColorType.Bgra8888, SKAlphaType.Premul), SKFilterQuality.High);
+            // About 1 pixel per 10 source pixels: details of letters cannot survive this.
+            var tiny = new SKImageInfo(Math.Max(1, area.Width / 10), Math.Max(1, area.Height / 10), SKColorType.Bgra8888, SKAlphaType.Premul);
+            using var small = subset.Resize(tiny, SKFilterQuality.Medium);
+            return small?.Resize(new SKImageInfo(area.Width, area.Height, SKColorType.Bgra8888, SKAlphaType.Premul), SKFilterQuality.High);
+        });
         if (smooth is null)
         {
             return;
@@ -433,13 +432,13 @@ public static class AnnotationRenderer
         var block = Math.Max(4, blockSize);
         var smallWidth = Math.Max(1, area.Width / block);
         var smallHeight = Math.Max(1, area.Height / block);
-        using var subset = new SKBitmap();
-        if (!source.ExtractSubset(subset, area))
+        var small = RedactCache.Get(source, area, block, () =>
         {
-            return;
-        }
-
-        using var small = subset.Resize(new SKImageInfo(smallWidth, smallHeight, SKColorType.Bgra8888, SKAlphaType.Premul), SKFilterQuality.Medium);
+            using var subset = new SKBitmap();
+            return source.ExtractSubset(subset, area)
+                ? subset.Resize(new SKImageInfo(smallWidth, smallHeight, SKColorType.Bgra8888, SKAlphaType.Premul), SKFilterQuality.Medium)
+                : null;
+        });
         if (small is null)
         {
             return;
@@ -447,5 +446,52 @@ public static class AnnotationRenderer
 
         using var paint = new SKPaint { FilterQuality = SKFilterQuality.None, IsAntialias = false };
         canvas.DrawBitmap(small, SKRect.Create(area.Left, area.Top, area.Width, area.Height), paint);
+    }
+}
+
+/// <summary>
+/// Scaled patches of the redact shapes, per source image (weakly bound: they go with the image) and area. A few dozen
+/// entries; the oldest are disposed. Without it, every redraw of the editor recomputed every blur.
+/// </summary>
+internal static class RedactCache
+{
+    private const int MaxEntries = 48;
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<SKBitmap, Entries> Caches = new();
+
+    private sealed class Entries
+    {
+        public readonly Dictionary<(SKRectI Area, int Mode), SKBitmap> Map = [];
+        public readonly Queue<(SKRectI Area, int Mode)> Order = new();
+    }
+
+    public static SKBitmap? Get(SKBitmap source, SKRectI area, int mode, Func<SKBitmap?> create)
+    {
+        var entries = Caches.GetOrCreateValue(source);
+        lock (entries)
+        {
+            // Keyed by the bitmap object: sources are never changed in place (crop and paste create a new bitmap).
+            var key = (area, mode);
+            if (entries.Map.TryGetValue(key, out var cached))
+            {
+                return cached;
+            }
+
+            var created = create();
+            if (created is null)
+            {
+                return null;
+            }
+
+            entries.Map[key] = created;
+            entries.Order.Enqueue(key);
+            while (entries.Order.Count > MaxEntries)
+            {
+                var old = entries.Order.Dequeue();
+                // Not disposed here: another thread (copy, export) may still draw it – the GC frees it.
+                entries.Map.Remove(old);
+            }
+
+            return created;
+        }
     }
 }

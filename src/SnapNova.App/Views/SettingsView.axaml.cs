@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Platform.Storage;
 using SnapNova.App.Localization;
@@ -20,6 +21,25 @@ public partial class SettingsView : UserControl
                 ScrollToPending(vm);
             }
         };
+
+        // The view is kept between page changes (PageViewCache): a jump target set while it was hidden applies now.
+        AttachedToVisualTree += (_, _) =>
+        {
+            if (DataContext is SettingsViewModel vm)
+            {
+                ScrollToPending(vm);
+            }
+        };
+    }
+
+    /// <summary>Jump bar: scrolls the section to the top of the page.</summary>
+    private void OnJump(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string name } && this.FindControl<Control>(name) is { } card
+            && card.TranslatePoint(new Avalonia.Point(0, 0), SettingsScroll.Content as Visual ?? SettingsScroll) is { } point)
+        {
+            SettingsScroll.Offset = new Avalonia.Vector(0, Math.Max(0, point.Y - 4));
+        }
     }
 
     private void ScrollToPending(SettingsViewModel vm) =>

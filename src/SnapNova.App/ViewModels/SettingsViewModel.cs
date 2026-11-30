@@ -5,6 +5,7 @@ using SnapNova.App.Services;
 using SnapNova.Core.Annotations;
 using SnapNova.Core.Capture;
 using SnapNova.Core.Media;
+using SnapNova.Core.Theming;
 using SnapNova.Platform.Windows.Startup;
 using ImageKind = SnapNova.App.Services.ImageFormat;
 using RedactKindMode = SnapNova.Core.Annotations.RedactMode;
@@ -80,7 +81,14 @@ public sealed partial class SettingsViewModel : PageViewModel
     public IReadOnlyList<LanguageOption> Languages => LanguageOption.All;
 
     public IReadOnlyList<Choice<string>> Themes { get; } =
-        [new("dark", Loc.T("ThemeDark")), new("light", Loc.T("ThemeLight")), new("system", Loc.T("ThemeSystem"))];
+    [
+        new(ThemeCatalog.MicaDark, Loc.T("ThemeMicaDark")), new(ThemeCatalog.MicaLight, Loc.T("ThemeMicaLight")),
+        new(ThemeCatalog.SnapNovaDark, Loc.T("ThemeDark")), new(ThemeCatalog.SnapNovaLight, Loc.T("ThemeLight")),
+        new(ThemeCatalog.System, Loc.T("ThemeSystem"))
+    ];
+
+    public IReadOnlyList<Choice<string>> Accents { get; } =
+        [new(ThemeService.AccentOrange, Loc.T("AccentOrange")), new(ThemeService.AccentWindows, Loc.T("AccentWindows"))];
 
     public IReadOnlyList<Choice<DisplayProfile>> Displays { get; } = Enum.GetValues<DisplayProfile>()
         .Select(d => new Choice<DisplayProfile>(d, Loc.T(d switch
@@ -180,6 +188,9 @@ public sealed partial class SettingsViewModel : PageViewModel
     [ObservableProperty] private bool _startInTray;
     [ObservableProperty] private bool _minimizeToTray;
     [ObservableProperty] private bool _animations;
+    [ObservableProperty] private bool _diagnosticLog;
+    [ObservableProperty] private Choice<string>? _accent;
+    [ObservableProperty] private bool _showHints;
     [ObservableProperty] private Choice<CaptureMode?>? _printKey;
     [ObservableProperty] private Choice<TrayDefaultAction>? _trayAction;
     [ObservableProperty] private Choice<TrayRecordingClick>? _recordingClick;
@@ -312,12 +323,15 @@ public sealed partial class SettingsViewModel : PageViewModel
         _loading = true;
         Language = LanguageOption.ForSetting(_settings.Language);
         Theme = Themes.FirstOrDefault(t => t.Value == _settings.Theme) ?? Themes[0];
+        Accent = Accents.FirstOrDefault(a => a.Value == _settings.Accent) ?? Accents[0];
+        ShowHints = _settings.ShowHints;
         Display = Displays.First(d => d.Value == _settings.Display);
         StartWithWindows = OperatingSystem.IsWindows()
                            && (Autostart.IsMachineWide ? _settings.StartWithWindows : Autostart.IsEnabled(AppEnvironment.ExecutablePath));
         StartInTray = _settings.StartInTray;
         MinimizeToTray = _settings.MinimizeToTray;
         Animations = _settings.Animations;
+        DiagnosticLog = _settings.DiagnosticLog;
         PrintKey = PrintKeyChoices.FirstOrDefault(c => c.Value == _settings.PrintKeyMode) ?? PrintKeyChoices[0];
         TrayAction = TrayActions.First(a => a.Value == _settings.TrayDefaultAction);
         RecordingClick = RecordingClicks.First(a => a.Value == _settings.TrayRecordingClick);
@@ -429,9 +443,23 @@ public sealed partial class SettingsViewModel : PageViewModel
         }
 
         _settings.Theme = value.Value;
-        ThemeService.Apply(value.Value);
+        ThemeService.Apply(value.Value, _settings.Accent);
         _settings.Save();
     }
+
+    partial void OnAccentChanged(Choice<string>? value)
+    {
+        if (_loading || value is null)
+        {
+            return;
+        }
+
+        _settings.Accent = value.Value;
+        ThemeService.Apply(_settings.Theme, value.Value);
+        _settings.Save();
+    }
+
+    partial void OnShowHintsChanged(bool value) => Set(() => _settings.ShowHints = value);
 
     partial void OnDisplayChanged(Choice<DisplayProfile>? value)
     {
@@ -480,6 +508,8 @@ public sealed partial class SettingsViewModel : PageViewModel
     partial void OnMinimizeToTrayChanged(bool value) => Set(() => _settings.MinimizeToTray = value);
 
     partial void OnAnimationsChanged(bool value) => Set(() => _settings.Animations = value);
+
+    partial void OnDiagnosticLogChanged(bool value) => Set(() => _settings.DiagnosticLog = value);
 
     partial void OnPrintKeyChanged(Choice<CaptureMode?>? value)
     {
@@ -754,7 +784,7 @@ public sealed partial class SettingsViewModel : PageViewModel
             return;
         }
 
-        _ = ApplyUpdateCheckAsync(value);
+        ApplyUpdateCheckAsync(value).Forget();
     }
 
     /// <summary>Opt-in: nothing is sent to GitHub before the user said yes once.</summary>
@@ -863,6 +893,9 @@ public sealed partial class SettingsViewModel : PageViewModel
 
     [RelayCommand]
     private void OpenDataFolder() => AppEnvironment.OpenFolder(AppEnvironment.DataDirectory, create: true);
+
+    [RelayCommand]
+    private void OpenLogFolder() => AppEnvironment.OpenFolder(AppLog.Folder, create: true);
 
     [RelayCommand]
     private async Task BrowsePlayerAsync()

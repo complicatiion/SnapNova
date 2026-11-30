@@ -97,13 +97,13 @@ public sealed class HotkeyManager : IDisposable
     {
         if (mode.IsVideo() && _capture.Recording is RecordingState.Recording or RecordingState.Paused)
         {
-            _ = _capture.StopRecordingAsync();
+            _capture.StopRecordingAsync().Forget();
             return;
         }
 
         if (!_capture.IsBusy)
         {
-            _ = _capture.StartAsync(mode);
+            _capture.StartAsync(mode).Forget();
         }
     }
 

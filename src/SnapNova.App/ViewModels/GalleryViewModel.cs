@@ -112,6 +112,8 @@ public sealed partial class GalleryItemViewModel(LibraryItem item, TrashEntry? t
 
     internal bool ThumbnailRequested { get; set; }
 
+    internal CancellationTokenSource? ThumbnailLoad { get; set; }
+
     /// <summary>The tile size of the gallery changed.</summary>
     public void RaiseLayout()
     {
@@ -141,21 +143,28 @@ public sealed partial class GalleryViewModel : PageViewModel, IDisposable
     private readonly ThumbnailService _thumbnails;
     private readonly AppHost _host;
     private readonly Func<CaptureMode, Task> _capture;
-    private readonly DispatcherTimer _debounce;
-    private readonly List<FileSystemWatcher> _watchers = [];
+    private readonly LibraryWatcher _watcher;
+    private int _refreshVersion;
+    private int _columns;
+    private bool _rowsAsList;
+    // The gallery is the start page: it counts as shown from the beginning (0.0.9 waited for a page change).
+    private bool _active;
+    private DisplayProfile _display;
+    private string _folders = "";
+    private static DateTime _lastPurge = DateTime.MinValue;
     private readonly Queue<GalleryItemViewModel> _loaded = new();
     private readonly Dictionary<string, string> _textIndex = new(StringComparer.OrdinalIgnoreCase);
     private IReadOnlyList<GalleryItemViewModel> _all = [];
     private List<GalleryItemViewModel> _visible = [];
     private GalleryItemViewModel? _anchor;
     private double _availableWidth = 1000;
-    private string _watched = "";
 
     private bool _suppressSelection;
     private bool _hadSelection;
 
     /// <param name="trashPage">True: the recycle bin page of the rail (same view, fixed to the recycle bin).</param>
-    public GalleryViewModel(UiSettings settings, ThumbnailService thumbnails, AppHost host, Func<CaptureMode, Task> capture, bool trashPage = false)
+    public GalleryViewModel(UiSettings settings, ThumbnailService thumbnails, AppHost host, Func<CaptureMode, Task> capture, LibraryWatcher watcher,
+        bool trashPage = false)
         : base(trashPage ? "NavTrash" : "NavGallery", trashPage ? "IconTrash" : "IconGallery")
     {
         IsTrashPage = trashPage;
@@ -167,14 +176,12 @@ public sealed partial class GalleryViewModel : PageViewModel, IDisposable
         _capture = capture;
         _isList = settings.GalleryList;
         _sort = settings.GallerySort;
-        _debounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
-        _debounce.Tick += (_, _) =>
-        {
-            _debounce.Stop();
-            _ = RefreshAsync();
-        };
+        _watcher = watcher;
+        _watcher.Changed += OnLibraryChanged;
+        _active = !trashPage;
+        _display = settings.Display;
+        _folders = string.Join('|', settings.LibraryFolders);
         _settings.Changed += OnSettingsChanged;
-        WatchFolders();
     }
 
     public ObservableCollection<GalleryRow> Rows { get; } = [];
@@ -295,15 +302,27 @@ public sealed partial class GalleryViewModel : PageViewModel, IDisposable
 
     public override void OnShown()
     {
+        _active = true;
         OnPropertyChanged(nameof(FfmpegMissing));
-        _ = RefreshAsync();
+        RefreshAsync().Forget();
     }
 
     [RelayCommand]
     private void OpenFfmpegSetup() => _host.OpenFfmpegSettings();
 
     /// <summary>A capture was saved somewhere in the app (coordinator, editor).</summary>
-    public void OnSaved(string path) => Dispatcher.UIThread.Post(() => _debounce.Start());
+    public void OnSaved(string path) => _watcher.Notify();
+
+    /// <summary>Only the visible page refreshes; a hidden one refreshes when it is shown again.</summary>
+    private void OnLibraryChanged()
+    {
+        if (_active)
+        {
+            RefreshAsync().Forget();
+        }
+    }
+
+    public override void OnHidden() => _active = false;
 
     /// <summary>The background OCR of a new capture finished: searchable right away.</summary>
     public void OnTextRecognized(string path, string text)
@@ -324,7 +343,7 @@ public sealed partial class GalleryViewModel : PageViewModel, IDisposable
         }
 
         _availableWidth = width;
-        BuildRows();
+        BuildRows(force: false);
     }
 
     partial void OnFilterChanged(GalleryFilter value)
@@ -335,7 +354,7 @@ public sealed partial class GalleryViewModel : PageViewModel, IDisposable
         OnPropertyChanged(nameof(FilterTrash));
         OnPropertyChanged(nameof(IsTrashView));
         OnPropertyChanged(nameof(IsLibraryView));
-        _ = RefreshAsync();
+        RefreshAsync().Forget();
     }
 
     partial void OnSearchChanged(string value) => ApplyFilter();
@@ -356,6 +375,8 @@ public sealed partial class GalleryViewModel : PageViewModel, IDisposable
         ApplyFilter();
     }
 
+    /// <summary>Only settings the gallery shows: display size rebuilds the grid, other folders reload. Every other save
+    /// (toolbar position, sliders …) leaves the gallery alone.</summary>
     private void OnSettingsChanged()
     {
         if (!Dispatcher.UIThread.CheckAccess())
@@ -364,11 +385,24 @@ public sealed partial class GalleryViewModel : PageViewModel, IDisposable
             return;
         }
 
-        WatchFolders();
-        OnPropertyChanged(nameof(ListThumbWidth));
-        BuildRows();
         OnPropertyChanged(nameof(IsSeparateStorage));
         OnPropertyChanged(nameof(IsCommonStorage));
+        if (_settings.Display != _display)
+        {
+            _display = _settings.Display;
+            OnPropertyChanged(nameof(ListThumbWidth));
+            BuildRows(force: true);
+        }
+
+        var folders = string.Join('|', _settings.LibraryFolders);
+        if (folders != _folders)
+        {
+            _folders = folders;
+            if (_active)
+            {
+                RefreshAsync().Forget();
+            }
+        }
     }
 
     [RelayCommand]
@@ -389,15 +423,28 @@ public sealed partial class GalleryViewModel : PageViewModel, IDisposable
     [RelayCommand]
     public async Task RefreshAsync()
     {
+        // Several refreshes in a row (watcher, filter, page shown): only the newest one is applied.
+        var version = ++_refreshVersion;
         IsLoading = true;
         OnPropertyChanged(nameof(IsEmpty));
         var folders = _settings.LibraryFolders;
         var retention = _settings.TrashRetentionDays;
         var trashView = Filter == GalleryFilter.Trash;
 
+        var purge = DateTime.UtcNow - _lastPurge > TimeSpan.FromHours(1);
+        if (purge)
+        {
+            _lastPurge = DateTime.UtcNow;
+        }
+
         var items = await Task.Run(() =>
         {
-            CaptureTrash.Purge(folders, retention);
+            // Cleaning the recycle bin touches every capture folder: at the start and then once an hour, not on every refresh.
+            if (purge)
+            {
+                CaptureTrash.Purge(folders, retention);
+            }
+
             return trashView
                 ? CaptureTrash.List(folders)
                     .Select(t => (Item: new LibraryItem(t.TrashPath, CaptureLibrary.KindOf(t.OriginalPath) ?? LibraryItemKind.Image, t.Deleted.LocalDateTime, t.Size), Trash: (TrashEntry?)t))
@@ -405,16 +452,22 @@ public sealed partial class GalleryViewModel : PageViewModel, IDisposable
                 : CaptureLibrary.Scan(folders).Select(i => (Item: i, Trash: (TrashEntry?)null)).ToList();
         });
 
+        if (version != _refreshVersion)
+        {
+            return; // a newer refresh is running – its result wins
+        }
+
         // Keep loaded thumbnails and the selection of unchanged files.
         var known = _all.GroupBy(i => i.Item.Path, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
         _all = items.Select(i => known.TryGetValue(i.Item.Path, out var old) && old.Item == i.Item && old.IsTrash == (i.Trash is not null)
                 ? old
                 : new GalleryItemViewModel(i.Item, i.Trash) { Owner = this, Text = _textIndex.GetValueOrDefault(i.Item.Path) })
             .ToList();
+        ReleaseThumbnails(known.Values.Except(_all));
         MarkChains(_all);
         IsLoading = false;
         ApplyFilter();
-        _ = IndexTextAsync(_all.Where(i => i.IsProject && i.Text is null).ToList());
+        IndexTextAsync(_all.Where(i => i.IsProject && i.Text is null).ToList()).Forget();
     }
 
     /// <summary>Videos of one multi-recording ("…", "…_rec2", "…_rec3") get a chain pill "1/3", "2/3", …</summary>
@@ -516,7 +569,9 @@ public sealed partial class GalleryViewModel : PageViewModel, IDisposable
     /// Tile size from the display profile: each profile has a target width (XS 150 … XL 440 px, Auto by window width),
     /// the columns fill the whole width – so every profile looks clearly different and nothing is left empty.
     /// </summary>
-    private void BuildRows()
+    /// <param name="force">False (window resized): the rows are only built again when the number of columns changes –
+    /// otherwise just the tile size follows. Rebuilding on every resize step made the grid flicker and reload.</param>
+    private void BuildRows(bool force = true)
     {
         var width = Math.Max(200, _availableWidth - 4);
         var target = _settings.Display switch
@@ -531,13 +586,24 @@ public sealed partial class GalleryViewModel : PageViewModel, IDisposable
 
         var columns = Math.Max(1, (int)Math.Round((width + Gap) / (target + Gap)));
         var tile = Math.Floor((width - Gap * (columns - 1)) / columns);
+        var layoutChanged = Math.Abs(TileWidth - tile) > 0.5;
         TileWidth = tile;
-        OnPropertyChanged(nameof(ThumbHeight));
-        foreach (var item in _all)
+        if (layoutChanged)
         {
-            item.RaiseLayout();
+            OnPropertyChanged(nameof(ThumbHeight));
+            foreach (var item in _visible)
+            {
+                item.RaiseLayout();
+            }
         }
 
+        if (!force && columns == _columns && IsList == _rowsAsList && Rows.Count > 0)
+        {
+            return;
+        }
+
+        _columns = columns;
+        _rowsAsList = IsList;
         Rows.Clear();
         if (IsList)
         {
@@ -566,23 +632,73 @@ public sealed partial class GalleryViewModel : PageViewModel, IDisposable
         }
 
         item.ThumbnailRequested = true;
-        _ = LoadThumbnailAsync(item);
+        item.ThumbnailLoad = new CancellationTokenSource();
+        LoadThumbnailAsync(item, item.ThumbnailLoad.Token).Forget();
     }
 
-    private async Task LoadThumbnailAsync(GalleryItemViewModel item)
+    /// <summary>A card scrolled out of view before its preview was loaded: the load is dropped (fast scrolling would
+    /// otherwise queue hundreds of decodes and FFmpeg runs).</summary>
+    public void CancelThumbnail(GalleryItemViewModel item)
     {
-        var bitmap = await _thumbnails.LoadAsync(item.Item);
+        if (item.Thumbnail is null && item.ThumbnailLoad is { } load)
+        {
+            load.Cancel();
+            item.ThumbnailLoad = null;
+            item.ThumbnailRequested = false;
+        }
+    }
+
+    private async Task LoadThumbnailAsync(GalleryItemViewModel item, CancellationToken ct)
+    {
+        var bitmap = await _thumbnails.LoadAsync(item.Item, ct);
         if (bitmap is null)
         {
             return;
         }
 
+        if (ct.IsCancellationRequested)
+        {
+            bitmap.Dispose();
+            return;
+        }
+
+        item.ThumbnailLoad = null;
         item.Thumbnail = bitmap;
         _loaded.Enqueue(item);
+        var released = new List<GalleryItemViewModel>();
         while (_loaded.Count > MaxThumbnails && _loaded.Dequeue() is { } old)
         {
-            old.Thumbnail = null;
-            old.ThumbnailRequested = false;
+            released.Add(old);
+        }
+
+        ReleaseThumbnails(released);
+    }
+
+    /// <summary>Drops the previews and frees their memory (after the next frame, so nothing still draws them).</summary>
+    private static void ReleaseThumbnails(IEnumerable<GalleryItemViewModel> items)
+    {
+        var bitmaps = new List<Bitmap>();
+        foreach (var item in items)
+        {
+            item.ThumbnailLoad?.Cancel();
+            item.ThumbnailLoad = null;
+            item.ThumbnailRequested = false;
+            if (item.Thumbnail is { } bitmap)
+            {
+                item.Thumbnail = null;
+                bitmaps.Add(bitmap);
+            }
+        }
+
+        if (bitmaps.Count > 0)
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                foreach (var bitmap in bitmaps)
+                {
+                    bitmap.Dispose();
+                }
+            }, DispatcherPriority.Background);
         }
     }
 
@@ -968,46 +1084,10 @@ public sealed partial class GalleryViewModel : PageViewModel, IDisposable
     [RelayCommand]
     private Task CaptureVideo() => _capture(CaptureMode.VideoRegion);
 
-    private void WatchFolders()
-    {
-        var folders = _settings.LibraryFolders;
-        var key = string.Join('|', folders);
-        if (key == _watched)
-        {
-            return;
-        }
-
-        _watched = key;
-        foreach (var watcher in _watchers)
-        {
-            watcher.Dispose();
-        }
-
-        _watchers.Clear();
-        foreach (var folder in folders)
-        {
-            try
-            {
-                Directory.CreateDirectory(folder);
-                var watcher = new FileSystemWatcher(folder) { IncludeSubdirectories = false, EnableRaisingEvents = true };
-                watcher.Created += (_, _) => Dispatcher.UIThread.Post(() => _debounce.Start());
-                watcher.Deleted += (_, _) => Dispatcher.UIThread.Post(() => _debounce.Start());
-                watcher.Renamed += (_, _) => Dispatcher.UIThread.Post(() => _debounce.Start());
-                _watchers.Add(watcher);
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
-            {
-                // Folder not reachable (network drive offline): manual refresh still works.
-            }
-        }
-    }
-
     public void Dispose()
     {
         _settings.Changed -= OnSettingsChanged;
-        foreach (var watcher in _watchers)
-        {
-            watcher.Dispose();
-        }
+        _watcher.Changed -= OnLibraryChanged;
+        ReleaseThumbnails(_all);
     }
 }

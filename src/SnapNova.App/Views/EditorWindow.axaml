@@ -57,7 +57,7 @@
             </ListBox.ItemsPanel>
             <ListBox.ItemTemplate>
               <DataTemplate>
-                <Border Width="20" Height="20" CornerRadius="10" Background="{Binding Brush}" BorderThickness="1"
+                <Border Width="20" Height="20" CornerRadius="{DynamicResource RadiusLarge}" Background="{Binding Brush}" BorderThickness="1"
                         BorderBrush="{DynamicResource BrushBorder}" ToolTip.Tip="{Binding Name}" />
               </DataTemplate>
             </ListBox.ItemTemplate>
@@ -100,7 +100,7 @@
                       <DataTemplate>
                         <Button Classes="swatch" Command="{Binding $parent[ItemsControl].DataContext.SetPlateColorCommand}" CommandParameter="{Binding}"
                                 ToolTip.Tip="{Binding Name}">
-                          <Border Width="20" Height="20" CornerRadius="10" Background="{Binding Brush}" BorderThickness="1" BorderBrush="{DynamicResource BrushBorder}" />
+                          <Border Width="20" Height="20" CornerRadius="{DynamicResource RadiusLarge}" Background="{Binding Brush}" BorderThickness="1" BorderBrush="{DynamicResource BrushBorder}" />
                         </Button>
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>
@@ -230,7 +230,7 @@
           <ItemsControl ItemsSource="{Binding Suggestions}">
             <ItemsControl.ItemTemplate>
               <DataTemplate>
-                <Border Classes="raised" CornerRadius="8" Padding="10,6" Margin="0,0,0,6">
+                <Border Classes="raised" CornerRadius="{DynamicResource RadiusMedium}" Padding="10,6" Margin="0,0,0,6">
                   <Grid ColumnDefinitions="Auto,*">
                     <CheckBox IsChecked="{Binding IsChecked}" VerticalAlignment="Center" MinWidth="0" />
                     <StackPanel Grid.Column="1" Spacing="2" Margin="6,0,0,0">

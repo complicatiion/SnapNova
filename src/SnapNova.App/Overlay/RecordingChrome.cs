@@ -168,9 +168,15 @@ public sealed class RecordingChrome
         _toolbar.Opened += (_, _) =>
         {
             // 1. Where the user dragged it last time (if that spot is still on a screen).
-            if (_savedPosition is { } saved && _toolbar.Screens.All.Any(s => s.Bounds.Contains(saved)))
+            if (_savedPosition is { } saved && _toolbar.Screens.All.FirstOrDefault(s => s.Bounds.Contains(saved)) is { } screen)
             {
-                _toolbar.Position = saved;
+                // Kept completely on that monitor (another resolution or scaling since, or dragged half off the edge).
+                var work = screen.WorkingArea;
+                var width = (int)Math.Ceiling(_toolbar.Bounds.Width * screen.Scaling);
+                var height = (int)Math.Ceiling(_toolbar.Bounds.Height * screen.Scaling);
+                _toolbar.Position = new PixelPoint(
+                    Math.Clamp(saved.X, work.X, Math.Max(work.X, work.Right - width)),
+                    Math.Clamp(saved.Y, work.Y, Math.Max(work.Y, work.Bottom - height)));
             }
             else
             {

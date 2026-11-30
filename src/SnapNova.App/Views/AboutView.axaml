@@ -6,7 +6,7 @@
   <UserControl.Resources>
     <!-- One license row: name (+ version, note) left, license pill and open button right -->
     <DataTemplate x:Key="LicenseRow">
-      <Border Classes="raised" CornerRadius="8" Padding="12,8" Margin="0,0,0,6">
+      <Border Classes="raised" CornerRadius="{DynamicResource RadiusMedium}" Padding="12,8" Margin="0,0,0,6">
         <Grid ColumnDefinitions="*,Auto,Auto">
           <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
             <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />

@@ -18,7 +18,7 @@
   </Style>
   <Style Selector="ListBox.tools ListBoxItem">
     <Setter Property="Padding" Value="8" />
-    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="CornerRadius" Value="{DynamicResource RadiusMedium}" />
     <Setter Property="MinWidth" Value="0" />
   </Style>
   <Style Selector="ListBox.tools ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
@@ -55,7 +55,7 @@
   <Style Selector="ListBox.gallery ListBoxItem">
     <Setter Property="Padding" Value="0" />
     <Setter Property="Margin" Value="0,0,14,14" />
-    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="CornerRadius" Value="{DynamicResource RadiusLarge}" />
   </Style>
   <Style Selector="ListBox.gallery ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="Transparent" />
@@ -64,7 +64,7 @@
     <Setter Property="Background" Value="{DynamicResource BrushSurfaceCard}" />
     <Setter Property="BorderBrush" Value="{DynamicResource BrushBorder}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="CornerRadius" Value="{DynamicResource RadiusLarge}" />
     <Setter Property="ClipToBounds" Value="True" />
   </Style>
   <Style Selector="ListBox.gallery ListBoxItem:pointerover Border.thumbcard">
@@ -112,8 +112,42 @@
     <Setter Property="Width" Value="220" />
   </Style>
   <Style Selector="Button.field">
-    <Setter Property="Width" Value="140" />
+    <Setter Property="Width" Value="220" />
     <Setter Property="HorizontalContentAlignment" Value="Center" />
+  </Style>
+
+  <!-- Hint symbol (i) next to a setting: round, explanation in the tooltip -->
+  <Style Selector="Border.hint">
+    <Setter Property="Width" Value="16" />
+    <Setter Property="Height" Value="16" />
+    <Setter Property="CornerRadius" Value="999" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Cursor" Value="Help" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="ToolTip.ShowDelay" Value="200" />
+  </Style>
+  <Style Selector="Border.hint PathIcon">
+    <Setter Property="Width" Value="15" />
+    <Setter Property="Height" Value="15" />
+    <Setter Property="Foreground" Value="{DynamicResource BrushTextSecondary}" />
+  </Style>
+  <Style Selector="Border.hint:pointerover PathIcon">
+    <Setter Property="Foreground" Value="{DynamicResource BrushAccentText}" />
+  </Style>
+
+  <!-- Settings jump bar: small pills -->
+  <Style Selector="Button.jump">
+    <Setter Property="CornerRadius" Value="999" />
+    <Setter Property="Padding" Value="10,4" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Background" Value="{DynamicResource BrushSurfaceRaised}" />
+  </Style>
+  <Style Selector="Button.jump PathIcon">
+    <Setter Property="Width" Value="13" />
+    <Setter Property="Height" Value="13" />
+  </Style>
+  <Style Selector="Button.jump:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{DynamicResource BrushAccent}" />
   </Style>
 
   <!-- Symbol-only buttons (text in the tooltip) -->
@@ -121,7 +155,7 @@
     <Setter Property="Width" Value="36" />
     <Setter Property="Height" Value="36" />
     <Setter Property="Padding" Value="0" />
-    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="CornerRadius" Value="{DynamicResource RadiusMedium}" />
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="HorizontalContentAlignment" Value="Center" />
@@ -147,7 +181,7 @@
     <Setter Property="Width" Value="36" />
     <Setter Property="Height" Value="36" />
     <Setter Property="Padding" Value="0" />
-    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="CornerRadius" Value="{DynamicResource RadiusMedium}" />
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="HorizontalContentAlignment" Value="Center" />
@@ -185,7 +219,7 @@
     <Setter Property="Width" Value="44" />
     <Setter Property="Height" Value="44" />
     <Setter Property="Padding" Value="0" />
-    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="CornerRadius" Value="{DynamicResource RadiusLarge}" />
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="HorizontalAlignment" Value="Center" />
@@ -258,7 +292,7 @@
     <Setter Property="Background" Value="{DynamicResource BrushSurfaceCard}" />
     <Setter Property="BorderBrush" Value="{DynamicResource BrushBorder}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="CornerRadius" Value="{DynamicResource RadiusLarge}" />
     <Setter Property="ClipToBounds" Value="True" />
     <Setter Property="Cursor" Value="Hand" />
   </Style>
@@ -324,6 +358,16 @@
   </Style>
   <Style Selector="Border.typepill PathIcon">
     <Setter Property="Foreground" Value="#FFA640" />
+  </Style>
+  <!-- In the list the pill is not on a picture: theme colours instead of the dark overlay (light mode) -->
+  <Style Selector="Border.typepill.inline">
+    <Setter Property="Background" Value="{DynamicResource BrushAccentSoft}" />
+  </Style>
+  <Style Selector="Border.typepill.inline TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource BrushAccentText}" />
+  </Style>
+  <Style Selector="Border.typepill.inline PathIcon">
+    <Setter Property="Foreground" Value="{DynamicResource BrushAccentText}" />
   </Style>
   <!-- Format pill (SNOVA, PNG, MP4 …): fixed width so all look alike -->
   <Style Selector="Border.formatpill">
@@ -417,7 +461,7 @@
     <Setter Property="Width" Value="32" />
     <Setter Property="Height" Value="32" />
     <Setter Property="Padding" Value="0" />
-    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="CornerRadius" Value="{DynamicResource RadiusMedium}" />
     <Setter Property="HorizontalContentAlignment" Value="Center" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
@@ -440,7 +484,7 @@
   <Style Selector="Button.dangerlabel">
     <Setter Property="Background" Value="{DynamicResource BrushDanger}" />
     <Setter Property="Foreground" Value="White" />
-    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="CornerRadius" Value="{DynamicResource RadiusMedium}" />
     <Setter Property="Padding" Value="12,6" />
   </Style>
   <Style Selector="Button.dangerlabel:pointerover /template/ ContentPresenter#PART_ContentPresenter">

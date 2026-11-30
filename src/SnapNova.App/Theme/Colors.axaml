@@ -142,6 +142,11 @@
   <SolidColorBrush x:Key="BrushRecord" Color="#E53935" />
 
 
+  <!-- Shapes and font: SnapNova themes; the Mica themes override them (8/4 px, Segoe UI Variable) -->
+  <CornerRadius x:Key="RadiusLarge">10</CornerRadius>
+  <CornerRadius x:Key="RadiusMedium">8</CornerRadius>
+  <FontFamily x:Key="AppFont">$Default</FontFamily>
+
   <FontFamily x:Key="MonoFont">Cascadia Mono, Consolas, Courier New</FontFamily>
 
 </ResourceDictionary>

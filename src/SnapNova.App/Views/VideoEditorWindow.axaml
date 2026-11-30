@@ -5,7 +5,7 @@
         Title="{Binding Title}"
         Icon="/Assets/snapnova.ico"
         Background="{DynamicResource BrushBgApp}"
-        MinWidth="820" MinHeight="540"
+        MinWidth="1000" MinHeight="560"
         WindowStartupLocation="CenterScreen">
 
   <Window.KeyBindings>
@@ -151,16 +151,21 @@
             <TextBlock Text="{Binding PositionText}" VerticalAlignment="Center" Margin="8,0,0,0" MinWidth="120" FontFamily="{DynamicResource MonoFont}" />
           </StackPanel>
 
-          <Border Grid.Column="2" Classes="cutpill" Classes.cut="{Binding IsCut}" HorizontalAlignment="Right" VerticalAlignment="Center">
+          <Border Grid.Column="2" Classes="cutpill" Classes.cut="{Binding IsCut}" HorizontalAlignment="Right" VerticalAlignment="Center" MaxWidth="280" ClipToBounds="True" Margin="12,0,0,0">
             <ctl:IconLabel Icon="{StaticResource IconScissors}" Text="{Binding CutText}" IconSize="14" VerticalAlignment="Center" />
           </Border>
         </Grid>
       </StackPanel>
     </Border>
 
-    <Panel Background="#101010">
+    <Panel x:Name="FrameHost" Background="#101010">
       <Image x:Name="Frame" Stretch="Uniform" Margin="12" RenderOptions.BitmapInterpolationMode="HighQuality" />
-      <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" VerticalAlignment="Top" Height="3" MinHeight="3" />
+      <ProgressBar IsIndeterminate="{Binding !HasProgress}" Value="{Binding ExportProgress}" Maximum="100" IsVisible="{Binding IsBusy}"
+                   VerticalAlignment="Top" Height="3" MinHeight="3" />
+      <Button Classes="dangerlabel" IsVisible="{Binding IsBusy}" Command="{Binding CancelExportCommand}"
+              HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,14,14,0">
+        <ctl:IconLabel Icon="{StaticResource IconClose}" Text="{DynamicResource VedCancelExport}" />
+      </Button>
     </Panel>
   </DockPanel>
 </Window>

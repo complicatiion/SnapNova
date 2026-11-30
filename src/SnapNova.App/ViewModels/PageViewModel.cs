@@ -27,4 +27,9 @@ public abstract partial class PageViewModel : ObservableObject
     public virtual void OnShown()
     {
     }
+
+    /// <summary>Another page is shown now.</summary>
+    public virtual void OnHidden()
+    {
+    }
 }

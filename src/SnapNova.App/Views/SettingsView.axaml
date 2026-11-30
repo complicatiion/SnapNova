@@ -24,9 +24,51 @@
     </Style>
   </UserControl.Styles>
 
-  <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-    <StackPanel Spacing="16" MaxWidth="920" HorizontalAlignment="Left" Margin="0,0,16,0">
-      <Border Classes="card">
+  <DockPanel>
+    <!-- Jump bar: the settings page is long – one click scrolls to a section -->
+    <ScrollViewer DockPanel.Dock="Top" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Margin="0,0,16,12">
+      <StackPanel Orientation="Horizontal" Spacing="6">
+        <Button Classes="jump" Tag="CardSetGeneral" Click="OnJump">
+          <ctl:IconLabel Icon="{StaticResource IconCog}" Text="{DynamicResource SetGeneral}" />
+        </Button>
+        <Button Classes="jump" Tag="CardSetStorageTitle" Click="OnJump">
+          <ctl:IconLabel Icon="{StaticResource IconFolder}" Text="{DynamicResource SetStorageTitle}" />
+        </Button>
+        <Button Classes="jump" Tag="CardSetCapture" Click="OnJump">
+          <ctl:IconLabel Icon="{StaticResource IconCamera}" Text="{DynamicResource SetCapture}" />
+        </Button>
+        <Button Classes="jump" Tag="CardSetTrashTitle" Click="OnJump">
+          <ctl:IconLabel Icon="{StaticResource IconTrash}" Text="{DynamicResource SetTrashTitle}" />
+        </Button>
+        <Button Classes="jump" Tag="CardSetExport" Click="OnJump">
+          <ctl:IconLabel Icon="{StaticResource IconFormat}" Text="{DynamicResource SetExport}" />
+        </Button>
+        <Button Classes="jump" Tag="CardSetHotkeys" Click="OnJump">
+          <ctl:IconLabel Icon="{StaticResource IconKeyboard}" Text="{DynamicResource SetHotkeys}" />
+        </Button>
+        <Button Classes="jump" Tag="CardSetVideo" Click="OnJump">
+          <ctl:IconLabel Icon="{StaticResource IconVideo}" Text="{DynamicResource SetVideo}" />
+        </Button>
+        <Button Classes="jump" Tag="CardSetCutTitle" Click="OnJump">
+          <ctl:IconLabel Icon="{StaticResource IconScissors}" Text="{DynamicResource SetCutTitle}" />
+        </Button>
+        <Button Classes="jump" Tag="CardSetSecondTitle" Click="OnJump">
+          <ctl:IconLabel Icon="{StaticResource IconMultiRecord}" Text="{DynamicResource SetSecondTitle}" />
+        </Button>
+        <Button Classes="jump" Tag="CardSetUpdates" Click="OnJump">
+          <ctl:IconLabel Icon="{StaticResource IconUpdate}" Text="{DynamicResource SetUpdates}" />
+        </Button>
+        <Button Classes="jump" Tag="CardSetData" Click="OnJump">
+          <ctl:IconLabel Icon="{StaticResource IconFolderOpen}" Text="{DynamicResource SetData}" />
+        </Button>
+        <Button Classes="jump" Tag="CardResetTitle" Click="OnJump">
+          <ctl:IconLabel Icon="{StaticResource IconReset}" Text="{DynamicResource ResetTitle}" />
+        </Button>
+      </StackPanel>
+    </ScrollViewer>
+    <ScrollViewer x:Name="SettingsScroll" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Spacing="16" MaxWidth="920" HorizontalAlignment="Left" Margin="0,0,16,0">
+      <Border Classes="card" x:Name="CardSetGeneral">
         <StackPanel>
           <ctl:IconLabel Icon="{StaticResource IconCog}" Text="{DynamicResource SetGeneral}" FontWeight="SemiBold" FontSize="16" Margin="0,0,0,8" />
           <Grid Classes="row" ColumnDefinitions="*,Auto">
@@ -48,6 +90,27 @@
           <Grid Classes="row" ColumnDefinitions="*,Auto">
             <TextBlock Text="{DynamicResource SetTheme}" VerticalAlignment="Center" />
             <ComboBox Grid.Column="1" Classes="field" ItemsSource="{Binding Themes}" SelectedItem="{Binding Theme}" />
+          </Grid>
+          <Grid Classes="row" ColumnDefinitions="*,Auto">
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <TextBlock Text="{DynamicResource SetAccent}" />
+              <Border Classes="hint" ToolTip.Tip="{DynamicResource SetAccentHint}" IsVisible="{Binding ShowHints}"><PathIcon Data="{StaticResource IconInfo}" /></Border>
+            </StackPanel>
+            <ComboBox Grid.Column="1" Classes="field" ItemsSource="{Binding Accents}" SelectedItem="{Binding Accent}" />
+          </Grid>
+          <Grid Classes="row" ColumnDefinitions="*,Auto">
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <TextBlock Text="{DynamicResource SetShowHints}" />
+              <Border Classes="hint" ToolTip.Tip="{DynamicResource SetShowHintsHint}" IsVisible="{Binding ShowHints}"><PathIcon Data="{StaticResource IconInfo}" /></Border>
+            </StackPanel>
+            <ToggleSwitch Grid.Column="1" IsChecked="{Binding ShowHints}" />
+          </Grid>
+          <Grid Classes="row" ColumnDefinitions="*,Auto">
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <TextBlock Text="{DynamicResource SetDiagnosticLog}" />
+              <Border Classes="hint" ToolTip.Tip="{DynamicResource SetDiagnosticLogHint}" IsVisible="{Binding ShowHints}"><PathIcon Data="{StaticResource IconInfo}" /></Border>
+            </StackPanel>
+            <ToggleSwitch Grid.Column="1" IsChecked="{Binding DiagnosticLog}" />
           </Grid>
           <Grid Classes="row" ColumnDefinitions="*,Auto">
             <TextBlock Text="{DynamicResource SetDisplay}" VerticalAlignment="Center" />
@@ -79,7 +142,7 @@
           </Grid>
         </StackPanel>
       </Border>
-      <Border Classes="card">
+      <Border Classes="card" x:Name="CardSetStorageTitle">
         <StackPanel>
           <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,8">
             <ctl:IconLabel Icon="{StaticResource IconFolder}" Text="{DynamicResource SetStorageTitle}" FontWeight="SemiBold" FontSize="16" />
@@ -88,9 +151,9 @@
             </Button>
           </Grid>
           <Grid Classes="row" ColumnDefinitions="*,Auto">
-            <StackPanel VerticalAlignment="Center" Spacing="2">
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
               <TextBlock Text="{DynamicResource SetStorage}" />
-              <TextBlock Classes="small muted" Text="{DynamicResource SetStorageHint}" TextWrapping="Wrap" />
+              <Border Classes="hint" ToolTip.Tip="{DynamicResource SetStorageHint}" IsVisible="{Binding ShowHints}"><PathIcon Data="{StaticResource IconInfo}" /></Border>
             </StackPanel>
             <ComboBox Grid.Column="1" Classes="field" ItemsSource="{Binding StorageModes}" SelectedItem="{Binding Storage}" />
           </Grid>
@@ -138,7 +201,7 @@
           </StackPanel>
         </StackPanel>
       </Border>
-      <Border Classes="card">
+      <Border Classes="card" x:Name="CardSetCapture">
         <StackPanel>
           <ctl:IconLabel Icon="{StaticResource IconCamera}" Text="{DynamicResource SetCapture}" FontWeight="SemiBold" FontSize="16" Margin="0,0,0,8" />
           <Grid Classes="row" ColumnDefinitions="*,Auto">
@@ -150,9 +213,9 @@
             <ToggleSwitch Grid.Column="1" IsChecked="{Binding CopyAfterCapture}" />
           </Grid>
           <Grid Classes="row" ColumnDefinitions="*,Auto">
-            <StackPanel VerticalAlignment="Center" Spacing="2">
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
               <TextBlock Text="{DynamicResource SetExcludeHistory}" />
-              <TextBlock Classes="small muted" Text="{DynamicResource SetExcludeHistoryHint}" TextWrapping="Wrap" />
+              <Border Classes="hint" ToolTip.Tip="{DynamicResource SetExcludeHistoryHint}" IsVisible="{Binding ShowHints}"><PathIcon Data="{StaticResource IconInfo}" /></Border>
             </StackPanel>
             <ToggleSwitch Grid.Column="1" IsChecked="{Binding ExcludeFromHistory}" />
           </Grid>
@@ -177,28 +240,28 @@
             <ComboBox Grid.Column="1" Classes="field" ItemsSource="{Binding Delays}" SelectedItem="{Binding Delay}" />
           </Grid>
           <Grid Classes="row" ColumnDefinitions="*,Auto">
-            <StackPanel VerticalAlignment="Center" Spacing="2">
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
               <TextBlock Text="{DynamicResource SetScrollMode}" />
-              <TextBlock Classes="small muted" Text="{DynamicResource SetScrollModeHint}" TextWrapping="Wrap" />
+              <Border Classes="hint" ToolTip.Tip="{DynamicResource SetScrollModeHint}" IsVisible="{Binding ShowHints}"><PathIcon Data="{StaticResource IconInfo}" /></Border>
             </StackPanel>
             <ComboBox Grid.Column="1" Classes="field" ItemsSource="{Binding ScrollModes}" SelectedItem="{Binding ScrollMode}" />
           </Grid>
           <Grid Classes="row" ColumnDefinitions="*,Auto">
-            <StackPanel VerticalAlignment="Center" Spacing="2">
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
               <TextBlock Text="{DynamicResource SetRecognizeText}" />
-              <TextBlock Classes="small muted" Text="{DynamicResource SetRecognizeTextHint}" TextWrapping="Wrap" />
+              <Border Classes="hint" ToolTip.Tip="{DynamicResource SetRecognizeTextHint}" IsVisible="{Binding ShowHints}"><PathIcon Data="{StaticResource IconInfo}" /></Border>
             </StackPanel>
             <ToggleSwitch Grid.Column="1" IsChecked="{Binding RecognizeText}" />
           </Grid>
         </StackPanel>
       </Border>
-      <Border Classes="card">
+      <Border Classes="card" x:Name="CardSetTrashTitle">
         <StackPanel>
           <ctl:IconLabel Icon="{StaticResource IconTrash}" Text="{DynamicResource SetTrashTitle}" FontWeight="SemiBold" FontSize="16" Margin="0,0,0,8" />
           <Grid Classes="row" ColumnDefinitions="*,Auto">
-            <StackPanel VerticalAlignment="Center" Spacing="2">
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
               <TextBlock Text="{DynamicResource SetTrashMode}" />
-              <TextBlock Classes="small muted" Text="{DynamicResource SetTrashModeHint}" TextWrapping="Wrap" />
+              <Border Classes="hint" ToolTip.Tip="{DynamicResource SetTrashModeHint}" IsVisible="{Binding ShowHints}"><PathIcon Data="{StaticResource IconInfo}" /></Border>
             </StackPanel>
             <ComboBox Grid.Column="1" Classes="field" ItemsSource="{Binding TrashModes}" SelectedItem="{Binding TrashMode}" />
           </Grid>
@@ -208,7 +271,7 @@
           </Grid>
         </StackPanel>
       </Border>
-      <Border Classes="card">
+      <Border Classes="card" x:Name="CardSetExport">
         <StackPanel>
           <ctl:IconLabel Icon="{StaticResource IconFormat}" Text="{DynamicResource SetExport}" FontWeight="SemiBold" FontSize="16" Margin="0,0,0,8" />
           <Grid Classes="row" ColumnDefinitions="*,Auto">
@@ -223,30 +286,30 @@
             </StackPanel>
           </Grid>
           <Grid Classes="row" ColumnDefinitions="*,Auto">
-            <StackPanel VerticalAlignment="Center" Spacing="2">
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
               <TextBlock Text="{DynamicResource SetAutoExport}" />
-              <TextBlock Classes="small muted" Text="{DynamicResource SetAutoExportHint}" TextWrapping="Wrap" />
+              <Border Classes="hint" ToolTip.Tip="{DynamicResource SetAutoExportHint}" IsVisible="{Binding ShowHints}"><PathIcon Data="{StaticResource IconInfo}" /></Border>
             </StackPanel>
             <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoExportImage}" />
           </Grid>
           <Grid Classes="row" ColumnDefinitions="*,Auto">
-            <StackPanel VerticalAlignment="Center" Spacing="2">
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
               <TextBlock Text="{DynamicResource SetVideoFormat}" />
-              <TextBlock Classes="small muted" Text="{DynamicResource SetVideoFormatHint}" TextWrapping="Wrap" />
+              <Border Classes="hint" ToolTip.Tip="{DynamicResource SetVideoFormatHint}" IsVisible="{Binding ShowHints}"><PathIcon Data="{StaticResource IconInfo}" /></Border>
             </StackPanel>
             <ComboBox Grid.Column="1" Classes="field" ItemsSource="{Binding VideoFormats}" SelectedItem="{Binding VideoFormat}" />
           </Grid>
           <Grid Classes="row" ColumnDefinitions="*,Auto">
-            <StackPanel VerticalAlignment="Center" Spacing="2">
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
               <TextBlock Text="{DynamicResource SetRedactMode}" />
-              <TextBlock Classes="small muted" Text="{DynamicResource SetRedactModeHint}" TextWrapping="Wrap" />
+              <Border Classes="hint" ToolTip.Tip="{DynamicResource SetRedactModeHint}" IsVisible="{Binding ShowHints}"><PathIcon Data="{StaticResource IconInfo}" /></Border>
             </StackPanel>
             <ComboBox Grid.Column="1" Classes="field" ItemsSource="{Binding RedactModes}" SelectedItem="{Binding RedactMode}" />
           </Grid>
           <Grid Classes="row" ColumnDefinitions="*,Auto">
-            <StackPanel VerticalAlignment="Center" Spacing="2">
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
               <TextBlock Text="{DynamicResource SetRedactSystem}" />
-              <TextBlock Classes="small muted" Text="{DynamicResource SetRedactSystemHint}" TextWrapping="Wrap" />
+              <Border Classes="hint" ToolTip.Tip="{DynamicResource SetRedactSystemHint}" IsVisible="{Binding ShowHints}"><PathIcon Data="{StaticResource IconInfo}" /></Border>
             </StackPanel>
             <ToggleSwitch Grid.Column="1" IsChecked="{Binding RedactSystemNames}" />
           </Grid>
@@ -254,7 +317,7 @@
           <TextBox Text="{Binding RedactWords}" Watermark="{DynamicResource SetRedactWordsHint}" />
         </StackPanel>
       </Border>
-      <Border Classes="card">
+      <Border Classes="card" x:Name="CardSetHotkeys">
         <StackPanel>
           <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,8">
             <ctl:IconLabel Icon="{StaticResource IconKeyboard}" Text="{DynamicResource SetHotkeys}" FontWeight="SemiBold" FontSize="16" />
@@ -262,7 +325,7 @@
               <ctl:IconLabel Icon="{StaticResource IconRefresh}" Text="{DynamicResource SetDefault}" />
             </Button>
           </Grid>
-          <TextBlock Classes="small muted" Text="{DynamicResource SetHotkeysHint}" TextWrapping="Wrap" Margin="0,0,0,6" />
+          <TextBlock Classes="small muted" Text="{DynamicResource SetHotkeysHint}" TextWrapping="Wrap" Margin="0,0,0,6" IsVisible="{Binding ShowHints}" />
           <Border Classes="notice moderate" IsVisible="{Binding HotkeyWarning, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="0,0,0,6">
             <TextBlock Text="{Binding HotkeyWarning}" TextWrapping="Wrap" />
           </Border>
@@ -304,10 +367,10 @@
           </Grid>
         </StackPanel>
       </Border>
-      <Border Classes="card">
+      <Border Classes="card" x:Name="CardSetVideo">
         <StackPanel>
           <ctl:IconLabel Icon="{StaticResource IconVideo}" Text="{DynamicResource SetVideo}" FontWeight="SemiBold" FontSize="16" Margin="0,0,0,8" />
-          <Border x:Name="FfmpegCard" Classes="raised" CornerRadius="10" Padding="14,10" Margin="0,0,0,8">
+          <Border x:Name="FfmpegCard" Classes="raised" CornerRadius="{DynamicResource RadiusLarge}" Padding="14,10" Margin="0,0,0,8">
             <Grid ColumnDefinitions="Auto,*,Auto">
               <PathIcon Data="{StaticResource IconFilm}" Width="22" Height="22" Margin="0,0,12,0" Foreground="{DynamicResource BrushAccentText}" />
               <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
@@ -329,16 +392,16 @@
             <ComboBox Grid.Column="1" Classes="field" ItemsSource="{Binding FpsChoices}" SelectedItem="{Binding Fps}" />
           </Grid>
           <Grid Classes="row" ColumnDefinitions="*,Auto">
-            <StackPanel VerticalAlignment="Center" Spacing="2">
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
               <TextBlock Text="{DynamicResource SetProfile}" />
-              <TextBlock Classes="small muted" Text="{DynamicResource SetProfileHint}" TextWrapping="Wrap" />
+              <Border Classes="hint" ToolTip.Tip="{DynamicResource SetProfileHint}" IsVisible="{Binding ShowHints}"><PathIcon Data="{StaticResource IconInfo}" /></Border>
             </StackPanel>
             <ComboBox Grid.Column="1" Classes="field" ItemsSource="{Binding Profiles}" SelectedItem="{Binding Profile}" />
           </Grid>
           <Grid Classes="row" ColumnDefinitions="*,Auto">
-            <StackPanel VerticalAlignment="Center" Spacing="2">
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
               <TextBlock Text="{DynamicResource SetQuality}" />
-              <TextBlock Classes="small muted" Text="{DynamicResource SetQualityHint}" TextWrapping="Wrap" />
+              <Border Classes="hint" ToolTip.Tip="{DynamicResource SetQualityHint}" IsVisible="{Binding ShowHints}"><PathIcon Data="{StaticResource IconInfo}" /></Border>
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" Width="220">
               <Slider Width="170" Minimum="10" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding Quality}" />
@@ -358,16 +421,16 @@
             </StackPanel>
           </Grid>
           <Grid Classes="row" ColumnDefinitions="*,Auto">
-            <StackPanel VerticalAlignment="Center" Spacing="2">
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
               <TextBlock Text="{DynamicResource SetChroma444}" />
-              <TextBlock Classes="small muted" Text="{DynamicResource SetChroma444Hint}" TextWrapping="Wrap" />
+              <Border Classes="hint" ToolTip.Tip="{DynamicResource SetChroma444Hint}" IsVisible="{Binding ShowHints}"><PathIcon Data="{StaticResource IconInfo}" /></Border>
             </StackPanel>
             <ToggleSwitch Grid.Column="1" IsChecked="{Binding Chroma444}" />
           </Grid>
           <Grid Classes="row" ColumnDefinitions="*,Auto">
-            <StackPanel VerticalAlignment="Center" Spacing="2">
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
               <TextBlock Text="{DynamicResource SetOutputSize}" />
-              <TextBlock Classes="small muted" Text="{DynamicResource SetOutputSizeHint}" TextWrapping="Wrap" />
+              <Border Classes="hint" ToolTip.Tip="{DynamicResource SetOutputSizeHint}" IsVisible="{Binding ShowHints}"><PathIcon Data="{StaticResource IconInfo}" /></Border>
             </StackPanel>
             <ComboBox Grid.Column="1" Classes="field" ItemsSource="{Binding OutputHeights}" SelectedItem="{Binding OutputHeight}" />
           </Grid>
@@ -388,23 +451,23 @@
             <ToggleSwitch Grid.Column="1" IsChecked="{Binding VideoShowCursor}" />
           </Grid>
           <Grid Classes="row" ColumnDefinitions="*,Auto">
-            <StackPanel VerticalAlignment="Center" Spacing="2">
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
               <TextBlock Text="{DynamicResource SetCursorHighlight}" />
-              <TextBlock Classes="small muted" Text="{DynamicResource SetCursorHighlightHint}" TextWrapping="Wrap" />
+              <Border Classes="hint" ToolTip.Tip="{DynamicResource SetCursorHighlightHint}" IsVisible="{Binding ShowHints}"><PathIcon Data="{StaticResource IconInfo}" /></Border>
             </StackPanel>
             <ToggleSwitch Grid.Column="1" IsChecked="{Binding CursorHighlight}" />
           </Grid>
           <Grid Classes="row" ColumnDefinitions="*,Auto">
-            <StackPanel VerticalAlignment="Center" Spacing="2">
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
               <TextBlock Text="{DynamicResource SetClickEffects}" />
-              <TextBlock Classes="small muted" Text="{DynamicResource SetClickEffectsHint}" TextWrapping="Wrap" />
+              <Border Classes="hint" ToolTip.Tip="{DynamicResource SetClickEffectsHint}" IsVisible="{Binding ShowHints}"><PathIcon Data="{StaticResource IconInfo}" /></Border>
             </StackPanel>
             <ToggleSwitch Grid.Column="1" IsChecked="{Binding ClickEffects}" />
           </Grid>
           <Grid Classes="row" ColumnDefinitions="*,Auto">
-            <StackPanel VerticalAlignment="Center" Spacing="2">
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
               <TextBlock Text="{DynamicResource SetShowToolbar}" />
-              <TextBlock Classes="small muted" Text="{DynamicResource SetShowToolbarHint}" TextWrapping="Wrap" />
+              <Border Classes="hint" ToolTip.Tip="{DynamicResource SetShowToolbarHint}" IsVisible="{Binding ShowHints}"><PathIcon Data="{StaticResource IconInfo}" /></Border>
             </StackPanel>
             <ToggleSwitch Grid.Column="1" IsChecked="{Binding ShowRecordingToolbar}" />
           </Grid>
@@ -413,9 +476,9 @@
             <ToggleSwitch Grid.Column="1" IsChecked="{Binding ShowRecordingFrame}" />
           </Grid>
           <Grid Classes="row" ColumnDefinitions="*,Auto">
-            <StackPanel VerticalAlignment="Center" Spacing="2">
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
               <TextBlock Text="{DynamicResource SetToolbarPosition}" />
-              <TextBlock Classes="small muted" Text="{DynamicResource SetToolbarPositionHint}" TextWrapping="Wrap" />
+              <Border Classes="hint" ToolTip.Tip="{DynamicResource SetToolbarPositionHint}" IsVisible="{Binding ShowHints}"><PathIcon Data="{StaticResource IconInfo}" /></Border>
             </StackPanel>
             <Button Grid.Column="1" Classes="field" Command="{Binding ResetToolbarPositionCommand}" IsEnabled="{Binding HasToolbarPosition}">
               <ctl:IconLabel Icon="{StaticResource IconUndo}" Text="{DynamicResource SetDefault}" />
@@ -426,9 +489,9 @@
             <ToggleSwitch Grid.Column="1" IsChecked="{Binding OpenGalleryAfterRecording}" />
           </Grid>
           <Grid Classes="row" ColumnDefinitions="*,Auto">
-            <StackPanel VerticalAlignment="Center" Spacing="2">
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
               <TextBlock Text="{DynamicResource SetPlayer}" />
-              <TextBlock Classes="small muted" Text="{DynamicResource SetPlayerHint}" TextWrapping="Wrap" />
+              <Border Classes="hint" ToolTip.Tip="{DynamicResource SetPlayerHint}" IsVisible="{Binding ShowHints}"><PathIcon Data="{StaticResource IconInfo}" /></Border>
             </StackPanel>
             <ComboBox Grid.Column="1" Classes="field" ItemsSource="{Binding Players}" SelectedItem="{Binding Player}" />
           </Grid>
@@ -439,21 +502,21 @@
             </Button>
           </Grid>
           <Grid Classes="row" ColumnDefinitions="*,Auto">
-            <StackPanel VerticalAlignment="Center" Spacing="2">
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
               <TextBlock Text="{DynamicResource SetGpl}" />
-              <TextBlock Classes="small muted" Text="{DynamicResource SetGplHint}" TextWrapping="Wrap" />
+              <Border Classes="hint" ToolTip.Tip="{DynamicResource SetGplHint}" IsVisible="{Binding ShowHints}"><PathIcon Data="{StaticResource IconInfo}" /></Border>
             </StackPanel>
             <ToggleSwitch Grid.Column="1" IsChecked="{Binding UseGplBuild}" />
           </Grid>
         </StackPanel>
       </Border>
-      <Border Classes="card">
+      <Border Classes="card" x:Name="CardSetCutTitle">
         <StackPanel>
           <ctl:IconLabel Icon="{StaticResource IconScissors}" Text="{DynamicResource SetCutTitle}" FontWeight="SemiBold" FontSize="16" Margin="0,0,0,8" />
           <Grid Classes="row" ColumnDefinitions="*,Auto">
-            <StackPanel VerticalAlignment="Center" Spacing="2">
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
               <TextBlock Text="{DynamicResource SetTrimTarget}" />
-              <TextBlock Classes="small muted" Text="{DynamicResource SetTrimTargetHint}" TextWrapping="Wrap" />
+              <Border Classes="hint" ToolTip.Tip="{DynamicResource SetTrimTargetHint}" IsVisible="{Binding ShowHints}"><PathIcon Data="{StaticResource IconInfo}" /></Border>
             </StackPanel>
             <ComboBox Grid.Column="1" Classes="field" ItemsSource="{Binding TrimTargets}" SelectedItem="{Binding TrimTarget}" />
           </Grid>
@@ -463,13 +526,13 @@
           </Grid>
         </StackPanel>
       </Border>
-      <Border Classes="card">
+      <Border Classes="card" x:Name="CardSetSecondTitle">
         <StackPanel>
           <ctl:IconLabel Icon="{StaticResource IconMultiRecord}" Text="{DynamicResource SetSecondTitle}" FontWeight="SemiBold" FontSize="16" Margin="0,0,0,8" />
           <Grid Classes="row" ColumnDefinitions="*,Auto">
-            <StackPanel VerticalAlignment="Center" Spacing="2">
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
               <TextBlock Text="{DynamicResource SetSecondaryAudio}" />
-              <TextBlock Classes="small muted" Text="{DynamicResource SetSecondaryAudioHint}" TextWrapping="Wrap" />
+              <Border Classes="hint" ToolTip.Tip="{DynamicResource SetSecondaryAudioHint}" IsVisible="{Binding ShowHints}"><PathIcon Data="{StaticResource IconInfo}" /></Border>
             </StackPanel>
             <ComboBox Grid.Column="1" Classes="field" ItemsSource="{Binding SecondaryAudios}" SelectedItem="{Binding SecondaryAudio}" />
           </Grid>
@@ -506,7 +569,7 @@
           </ItemsControl>
         </StackPanel>
       </Border>
-      <Border Classes="card">
+      <Border Classes="card" x:Name="CardSetUpdates">
         <StackPanel>
           <ctl:IconLabel Icon="{StaticResource IconUpdate}" Text="{DynamicResource SetUpdates}" FontWeight="SemiBold" FontSize="16" Margin="0,0,0,8" />
           <Grid Classes="row" ColumnDefinitions="*,Auto">
@@ -526,28 +589,34 @@
           </Grid>
         </StackPanel>
       </Border>
-      <Border Classes="card">
+      <Border Classes="card" x:Name="CardSetData">
         <Grid ColumnDefinitions="*,Auto">
           <StackPanel Spacing="2" VerticalAlignment="Center">
             <ctl:IconLabel Icon="{StaticResource IconFolderOpen}" Text="{DynamicResource SetData}" FontWeight="SemiBold" FontSize="16" />
             <TextBlock Classes="small muted" Text="{Binding DataFolder}" Margin="24,0,0,0" />
           </StackPanel>
-          <Button Grid.Column="1" Classes="field" Command="{Binding OpenDataFolderCommand}" VerticalAlignment="Center">
-            <ctl:IconLabel Icon="{StaticResource IconOpenInNew}" Text="{DynamicResource SetOpenData}" />
-          </Button>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <Button Classes="field" Command="{Binding OpenLogFolderCommand}" ToolTip.Tip="{DynamicResource SetOpenLogsTip}">
+              <ctl:IconLabel Icon="{StaticResource IconLog}" Text="{DynamicResource SetOpenLogs}" />
+            </Button>
+            <Button Classes="field" Command="{Binding OpenDataFolderCommand}">
+              <ctl:IconLabel Icon="{StaticResource IconOpenInNew}" Text="{DynamicResource SetOpenData}" />
+            </Button>
+          </StackPanel>
         </Grid>
       </Border>
-      <Border Classes="card">
+      <Border Classes="card" x:Name="CardResetTitle">
         <Grid ColumnDefinitions="*,Auto">
           <StackPanel Spacing="2" VerticalAlignment="Center">
             <ctl:IconLabel Icon="{StaticResource IconReset}" Text="{DynamicResource ResetTitle}" FontWeight="SemiBold" FontSize="16" />
-            <TextBlock Classes="small muted" Text="{DynamicResource ResetCardHint}" TextWrapping="Wrap" Margin="24,0,0,0" />
+            <TextBlock Classes="small muted" Text="{DynamicResource ResetCardHint}" TextWrapping="Wrap" Margin="24,0,0,0" IsVisible="{Binding ShowHints}" />
           </StackPanel>
           <Button Grid.Column="1" Classes="dangerlabel" Command="{Binding ResetAppCommand}" VerticalAlignment="Center" Margin="12,0,0,0">
             <ctl:IconLabel Icon="{StaticResource IconReset}" Text="{DynamicResource ResetButton}" />
           </Button>
         </Grid>
       </Border>
-    </StackPanel>
-  </ScrollViewer>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
 </UserControl>
