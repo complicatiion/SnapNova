@@ -6,7 +6,7 @@
 
 **SnapNova is a screenshot and screen recording app for Windows – open source, offline, no telemetry, no ads.**
 
-![SnapNova](/preview/preview.jpg)
+![SnapNova](/preview/preview-collage.png)
 
 SnapNova lives in the **system tray** and is ready in a fraction of a second: press a hotkey or click the tray icon, drag a region or click a window, and the capture opens in the **editor** – arrows, boxes, text, step numbers, highlighter and **Smart Redact** for sensitive data. Every capture lands in the **gallery**, stays editable and can be copied or exported as PNG, JPEG or WebP. **Videos** of a region, a window or the whole screen are recorded with system sound and microphone, hardware-accelerated on NVIDIA, Intel and AMD graphics.
 
@@ -17,13 +17,13 @@ SnapNova lives in the **system tray** and is ready in a fraction of a second: pr
 - **Editor** – arrow, line, rectangle, ellipse, freehand marker and pen, redact, text, numbered steps, crop; every shape stays editable: move, resize, rotate, duplicate; mouse-wheel zoom and panning like in an image editor.
 - **Smart Redact and text recognition** – finds e-mail addresses, IPs, IBANs, card numbers, tokens, user names and your own words and blurs them irreversibly; *Copy text* and full-text search work offline with Windows OCR.
 - **Nothing is burned in** – captures are saved as `.snova` files: original image plus editable annotations. Copy or export burns them in.
-- **Video recording** – region, window or full screen, 15–60 fps, pause/resume, system sound and microphone, cursor highlight and click effects, recording frame and toolbar that never appear in the video.
+- **Video recording** – region, window or full screen, 15–60 fps, pause/resume, system sound and microphone, cursor highlight and click effects, recording frame and a movable toolbar that never appear in the video; quality profiles for sharp text or motion, low-disk warning, rescue of interrupted recordings, and recordings continue after the lock screen or a UAC prompt.
 - **Video editor and player** – plays in a loop; cut with several cut points (e.g. remove the middle), GIF, WebM and *Follow the mouse* zoom.
-- **Second recording** – record a second area or monitor at the same time, each with its own colour and, if you like, the sound of its own program.
+- **Multi-recording** – record up to four areas or monitors at the same time, each with its own colour and, if you like, the sound of its own program; save the setup as a template and start it again with one click.
 - **Gallery** – grid or list, sort, display sizes, search (also in recognized text), multi-select, `Ctrl+A/C/V` (paste imports from the clipboard), rename, checkboxes and a delete button, own **recycle bin** page with restore (or the Windows recycle bin).
 - **Tray app** – left click: capture picker (or your default capture), right click: full menu; starts with Windows in the tray if you like.
 - **Hotkeys** – freely configurable, system-wide; the **Print key** can start any capture.
-- **Dark, light or system theme**, smooth animations (can be switched off), English and German. PNG, JPEG or WebP export; MP4 (H.264/HEVC) or MKV video.
+- **Windows 11 look** – Mica Dark (default) and Mica Light in the solid Windows 11 colours, plus SnapNova Dark/Light or *Like Windows*; SnapNova orange or the Windows accent colour; the tray menu follows the theme. Smooth animations (can be switched off), English and German. PNG, JPEG or WebP export; MP4 (H.264/HEVC) or MKV video.
 - **Offline** – no account, no cloud, no telemetry. Online only with your consent: the FFmpeg download for videos and the optional update check.
 
 ## Usage
@@ -37,12 +37,16 @@ SnapNova lives in the **system tray** and is ready in a fraction of a second: pr
 | Timer capture | `Ctrl+Shift+D` |
 | Video start / stop | `Ctrl+Shift+R` – select region or window; stop with the same hotkey, the tray icon or *Stop* |
 | Pause / resume video | `Ctrl+Shift+P` |
+| Show / hide recording toolbar | `Ctrl+Shift+H` |
 | Print key | region capture (choose another capture in *Settings › Capture*) |
 | Capture picker | left click on the tray icon |
 | Menu | right click on the tray icon |
 
 In the editor: `V` select · `A` arrow · `L` line · `R` rectangle · `E` ellipse · `H` marker · `P` pen · `B` redact · `T` text · `S` step · `C` crop · `Ctrl+Z`/`Ctrl+Y` undo/redo · `Ctrl+C` copy · `Ctrl+E` export · mouse wheel zooms · Space + drag or the middle mouse button pans · `Ctrl+D` duplicate.
 
+All features step by step: [docs/FEATURES.md](docs/FEATURES.md).
+
+More: [Features](docs/FEATURES.md) · [Changelog](docs/CHANGELOG.md) · [Dependencies](docs/DEPENDENCIES.md) · [Build](docs/nfo/BUILD.md) · [Architecture](docs/nfo/ARCHITECTURE.md)
 
 ## Video recording and FFmpeg
 
@@ -64,7 +68,7 @@ SnapNova records videos with **FFmpeg**, an independent open-source project. FFm
 
 ## Privacy
 
-Everything runs locally. Captures stay in your folders (default `Pictures\SnapNova` and `Videos\SnapNova`), settings in `%LocalAppData%\SnapNova`. Online only for the FFmpeg download you agreed to and – if you switch it on – the daily update check against GitHub. Details: [licenses/PRIVACY.md](licenses/PRIVACY.md).
+Everything runs locally. Captures stay in your folders (default `Pictures\SnapNova` and `Videos\SnapNova`), settings in `%LocalAppData%\SnapNova`. *Settings › Reset SnapNova* restores the defaults; your captures are only deleted if you explicitly choose so. Online only for the FFmpeg download you agreed to and – if you switch it on – the daily update check against GitHub. Details: [licenses/PRIVACY.md](licenses/PRIVACY.md).
 
 ## Credits
 

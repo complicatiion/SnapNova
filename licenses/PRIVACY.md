@@ -28,6 +28,8 @@ Video recording runs completely offline. Screen content is grabbed by FFmpeg on 
 | `HKCU\Software\Classes\.snova`, `SnapNova.Capture` | file type `.snova` → SnapNova, only when no working association exists |
 | `HKCU\Control Panel\Keyboard` → `PrintScreenKeyForSnippingEnabled` | only when you click *Use for SnapNova* at the Print key setting |
 
+`%LocalAppData%\SnapNova\logs` holds a local log: unexpected errors always, warnings only with *Settings › General › Diagnostic log*. It contains file paths and error messages, never screen contents; one file per day, kept for 7 days, never sent anywhere.
+
 Uninstalling asks whether settings, thumbnails and FFmpeg should be deleted. **Your captures are never deleted by the uninstaller.**
 
 *Settings › Reset SnapNova* deletes the settings, caches and temporary files in `%LocalAppData%\SnapNova` (FFmpeg only if chosen) and removes the per-user autostart entry; the defaults apply at the next start. Captures are deleted only with *Also delete all captures* plus an explicit confirmation – and then only files SnapNova created (`.snova`, `SnapNova_*` images/videos, mouse tracks, `.snapnova-trash`).
