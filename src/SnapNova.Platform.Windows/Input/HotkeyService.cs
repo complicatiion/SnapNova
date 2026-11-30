@@ -13,7 +13,7 @@ public sealed class HotkeyService : IDisposable
     private const uint WmRun = WM_APP + 1;
 
     private readonly ConcurrentQueue<Action> _work = new();
-    private readonly ManualResetEventSlim _ready = new();
+    private volatile bool _ready;
     private readonly HashSet<int> _registered = [];
     private readonly Thread _thread;
     private uint _threadId;
@@ -21,8 +21,7 @@ public sealed class HotkeyService : IDisposable
     public HotkeyService()
     {
         _thread = new Thread(Loop) { IsBackground = true, Name = "SnapNova.Hotkeys" };
-        _thread.Start();
-        _ready.Wait();
+        _thread.Start(); // no waiting here: work queued before the thread is ready runs as soon as it is
     }
 
     /// <summary>Raised on the hotkey thread with the id passed to <see cref="SetAsync"/>.</summary>
@@ -66,7 +65,10 @@ public sealed class HotkeyService : IDisposable
     private void Run(Action action)
     {
         _work.Enqueue(action);
-        PostThreadMessage(_threadId, WmRun, IntPtr.Zero, IntPtr.Zero);
+        if (_ready)
+        {
+            PostThreadMessage(_threadId, WmRun, IntPtr.Zero, IntPtr.Zero);
+        }
     }
 
     private void Loop()
@@ -75,7 +77,13 @@ public sealed class HotkeyService : IDisposable
 
         // Creates the message queue of this thread before anyone posts to it.
         PeekMessage(out _, IntPtr.Zero, 0, 0, PM_NOREMOVE);
-        _ready.Set();
+        _ready = true;
+
+        // Work queued before the queue existed (it could not be posted).
+        while (_work.TryDequeue(out var early))
+        {
+            early();
+        }
 
         while (GetMessage(out var msg, IntPtr.Zero, 0, 0) > 0)
         {
@@ -94,7 +102,14 @@ public sealed class HotkeyService : IDisposable
             {
                 while (_work.TryDequeue(out var action))
                 {
-                    action();
+                    try
+                    {
+                        action();
+                    }
+                    catch (Exception)
+                    {
+                        // Registering must not end the hotkey thread either.
+                    }
                 }
             }
         }
@@ -107,8 +122,11 @@ public sealed class HotkeyService : IDisposable
 
     public void Dispose()
     {
-        PostThreadMessage(_threadId, WM_QUIT, IntPtr.Zero, IntPtr.Zero);
+        if (_ready)
+        {
+            PostThreadMessage(_threadId, WM_QUIT, IntPtr.Zero, IntPtr.Zero);
+        }
+
         _thread.Join(TimeSpan.FromSeconds(2));
-        _ready.Dispose();
     }
 }

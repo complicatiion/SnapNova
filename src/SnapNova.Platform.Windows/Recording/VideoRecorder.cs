@@ -68,6 +68,15 @@ public sealed partial class VideoRecorder : IAsyncDisposable
 
     public event Action<int>? DroppedFramesChanged;
 
+    /// <summary>True: capture was interrupted (lock screen, UAC, display change) and SnapNova tries to continue;
+    /// false: continues with a new segment. Raised on a worker thread.</summary>
+    public event Action<bool>? Interrupted;
+
+    private int _recoveries;
+    private volatile bool _ended; // Stop/Cancel called – never reset (unlike _stopRequested)
+    private const int MaxRecoveries = 20;
+    private static readonly TimeSpan RecoveryTime = TimeSpan.FromSeconds(45);
+
     [System.Text.RegularExpressions.GeneratedRegex(@"drop=\s*(\d+)")]
     private static partial System.Text.RegularExpressions.Regex DropRegex();
 
@@ -145,6 +154,7 @@ public sealed partial class VideoRecorder : IAsyncDisposable
     public async Task StopAsync(string output)
     {
         _stopRequested = true;
+        _ended = true;
         _sampling.Cancel();
         await EndSegmentAsync();
         _audio?.Stop();
@@ -187,6 +197,7 @@ public sealed partial class VideoRecorder : IAsyncDisposable
     public async Task CancelAsync()
     {
         _stopRequested = true;
+        _ended = true;
         _sampling.Cancel();
         await EndSegmentAsync();
         _audio?.Stop();
@@ -246,10 +257,18 @@ public sealed partial class VideoRecorder : IAsyncDisposable
         process.OutputDataReceived += (_, _) => { };
         process.Exited += (_, _) =>
         {
+            var wasRecording = started.Task.IsCompletedSuccessfully;
             started.TrySetException(new RecordingStartException("FFmpeg ended before recording started.", Log));
             if (!_stopRequested && ReferenceEquals(_process, process) && !IsPaused)
             {
-                Failed?.Invoke(Log);
+                if (wasRecording && _recoveries < MaxRecoveries)
+                {
+                    RecoverAsync().ContinueWith(_ => { }, TaskScheduler.Default);
+                }
+                else
+                {
+                    Failed?.Invoke(Log);
+                }
             }
         };
 
@@ -274,6 +293,56 @@ public sealed partial class VideoRecorder : IAsyncDisposable
 
         _segments.Add(file);
         _elapsed.Start();
+    }
+
+    /// <summary>
+    /// The capture ended on its own after it had run (Desktop Duplication lost on the lock screen, UAC prompt, display
+    /// mode change, monitor unplugged): what was recorded stays as a segment and a new one is started as soon as the
+    /// desktop is available again – up to 45 s, otherwise the recording fails as before.
+    /// </summary>
+    private async Task RecoverAsync()
+    {
+        _recoveries++;
+        if (_audio is not null)
+        {
+            _audio.Paused = true;
+        }
+
+        _elapsed.Stop();
+        _process = null;
+        Interrupted?.Invoke(true);
+        var deadline = DateTime.UtcNow + RecoveryTime;
+        while (DateTime.UtcNow < deadline && !_ended && !IsPaused)
+        {
+            await Task.Delay(1500);
+            if (_ended || IsPaused)
+            {
+                return;
+            }
+
+            try
+            {
+                await StartSegmentAsync();
+                if (_ended)
+                {
+                    // Stop came while the new segment started: end it again so nothing keeps running.
+                    await EndSegmentAsync();
+                    return;
+                }
+
+                Interrupted?.Invoke(false);
+                return;
+            }
+            catch (RecordingStartException)
+            {
+                // Desktop not available yet – try again.
+            }
+        }
+
+        if (!_ended && !IsPaused)
+        {
+            Failed?.Invoke(Log);
+        }
     }
 
     private async Task EndSegmentAsync()

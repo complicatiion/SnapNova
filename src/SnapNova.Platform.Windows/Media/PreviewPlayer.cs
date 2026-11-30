@@ -15,6 +15,8 @@ public sealed record VideoInfo(TimeSpan Duration, int Width, int Height, double 
 /// Preview player for the video editor, built on the user's ffmpeg.exe: one process decodes scaled BGRA frames, a second
 /// one PCM audio (played with WASAPI). The picture is paced by a clock that starts with the sound. Seeking restarts both.
 /// Good enough for previewing and trimming – not a replacement for a full media player.
+/// Frames are handed over through a "newest frame" slot with recycled buffers: no allocation per frame, the UI never
+/// queues up old frames, and frames that are late are dropped instead of letting the picture lag behind the sound.
 /// </summary>
 public sealed partial class PreviewPlayer(string ffmpeg) : IDisposable
 {
@@ -37,8 +39,47 @@ public sealed partial class PreviewPlayer(string ffmpeg) : IDisposable
 
     public TimeSpan Position => IsPlaying ? _start + _clock.Elapsed : _start;
 
-    /// <summary>A decoded frame (BGRA, FrameWidth × FrameHeight) – raised on a worker thread.</summary>
-    public event Action<byte[]>? FrameReady;
+    private byte[]? _ready;
+    private byte[]? _spare;
+    private int _pending;
+    private int _maxWidth = 1280;
+    private int _maxHeight = 720;
+
+    /// <summary>Frames that were decoded but skipped because they were late (since the last Play).</summary>
+    public int DroppedFrames { get; private set; }
+
+    /// <summary>A new frame waits in the slot – raised on a worker thread, at most once until <see cref="TakeFrame"/>.</summary>
+    public event Action? FrameAvailable;
+
+    /// <summary>The newest frame (BGRA, FrameWidth × FrameHeight) or null. Give it back with <see cref="ReturnFrame"/>.</summary>
+    public byte[]? TakeFrame()
+    {
+        Volatile.Write(ref _pending, 0);
+        return Interlocked.Exchange(ref _ready, null);
+    }
+
+    /// <summary>The UI is done copying: the buffer is used for one of the next frames.</summary>
+    public void ReturnFrame(byte[] frame) => Interlocked.CompareExchange(ref _spare, frame, null);
+
+    private byte[] Rent(int size)
+    {
+        var spare = Interlocked.Exchange(ref _spare, null);
+        return spare is { } s && s.Length == size ? s : new byte[size];
+    }
+
+    private void Publish(byte[] frame)
+    {
+        var replaced = Interlocked.Exchange(ref _ready, frame);
+        if (replaced is not null && replaced.Length == frame.Length)
+        {
+            Interlocked.CompareExchange(ref _spare, replaced, null);
+        }
+
+        if (Interlocked.Exchange(ref _pending, 1) == 0)
+        {
+            FrameAvailable?.Invoke();
+        }
+    }
 
     /// <summary>Playback reached the end.</summary>
     public event Action? Ended;
@@ -55,8 +96,22 @@ public sealed partial class PreviewPlayer(string ffmpeg) : IDisposable
             return null;
         }
 
-        var text = await process.StandardError.ReadToEndAsync();
-        await process.WaitForExitAsync();
+        // Time limit: a file on an unreachable network drive must not hang the editor.
+        string text;
+        using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20)))
+        {
+            try
+            {
+                text = await process.StandardError.ReadToEndAsync(timeout.Token);
+                await process.WaitForExitAsync(timeout.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                Kill(process);
+                return null;
+            }
+        }
+
         var duration = DurationRegex().Match(text);
         var size = SizeRegex().Match(text);
         if (!duration.Success || !size.Success)
@@ -85,11 +140,35 @@ public sealed partial class PreviewPlayer(string ffmpeg) : IDisposable
         }
 
         File = file;
-        var scale = Math.Min(1.0, Math.Min((double)maxWidth / Info.Width, (double)maxHeight / Info.Height));
-        FrameWidth = Math.Max(2, (int)(Info.Width * scale) & ~1);
-        FrameHeight = Math.Max(2, (int)(Info.Height * scale) & ~1);
+        Fit(maxWidth, maxHeight);
         return true;
     }
+
+    /// <summary>
+    /// Fits the decoded size into the visible area (in device pixels), never above the video size. Returns true when the
+    /// size changed noticeably – then the caller restarts playback or shows the still frame again.
+    /// </summary>
+    public bool Fit(int maxWidth, int maxHeight)
+    {
+        if (Info is null || maxWidth < 16 || maxHeight < 16)
+        {
+            return false;
+        }
+
+        _maxWidth = maxWidth;
+        _maxHeight = maxHeight;
+        var (width, height) = PreviewGeometry.FitSize(Info.Width, Info.Height, maxWidth, maxHeight);
+        if (FrameWidth > 0 && Math.Abs(width - FrameWidth) < Math.Max(16, FrameWidth / 8) && Math.Abs(height - FrameHeight) < Math.Max(16, FrameHeight / 8))
+        {
+            return false;
+        }
+
+        FrameWidth = width;
+        FrameHeight = height;
+        return true;
+    }
+
+
 
     public string? File { get; private set; }
 
@@ -103,6 +182,7 @@ public sealed partial class PreviewPlayer(string ffmpeg) : IDisposable
 
         _start = from;
         _clock.Reset();
+        DroppedFrames = 0;
         _cts = new CancellationTokenSource();
         var ct = _cts.Token;
         // Native size up to the screen; 60 fps only up to ~1080p (above that the pipe would carry too much data).
@@ -177,6 +257,7 @@ public sealed partial class PreviewPlayer(string ffmpeg) : IDisposable
         var stream = process.StandardOutput.BaseStream;
         var frameSize = FrameWidth * FrameHeight * 4;
         var index = 0;
+        var frameTime = TimeSpan.FromSeconds(1.0 / fps);
 
         // The picture clock starts with the sound (at most 1.5 s wait), so both run in step.
         await Task.WhenAny(_audioStarted.Task, Task.Delay(1500, ct));
@@ -185,7 +266,7 @@ public sealed partial class PreviewPlayer(string ffmpeg) : IDisposable
         {
             while (!ct.IsCancellationRequested)
             {
-                var frame = new byte[frameSize];
+                var frame = Rent(frameSize);
                 var filled = 0;
                 while (filled < frameSize)
                 {
@@ -202,13 +283,20 @@ public sealed partial class PreviewPlayer(string ffmpeg) : IDisposable
 
                 var due = TimeSpan.FromSeconds((double)index / fps);
                 var wait = due - _clock.Elapsed;
+                index++;
                 if (wait > TimeSpan.Zero)
                 {
                     await Task.Delay(wait, ct);
                 }
+                else if (wait < -2 * frameTime)
+                {
+                    // Late (slow PC, busy UI): skip this frame so the picture catches up with the sound.
+                    DroppedFrames++;
+                    Interlocked.CompareExchange(ref _spare, frame, null);
+                    continue;
+                }
 
-                index++;
-                FrameReady?.Invoke(frame);
+                Publish(frame);
             }
         }
         catch (Exception e) when (e is OperationCanceledException or IOException or ObjectDisposedException)
@@ -234,7 +322,7 @@ public sealed partial class PreviewPlayer(string ffmpeg) : IDisposable
             return;
         }
 
-        var frame = new byte[FrameWidth * FrameHeight * 4];
+        var frame = Rent(FrameWidth * FrameHeight * 4);
         var filled = 0;
         var stream = process.StandardOutput.BaseStream;
         int read;
@@ -245,7 +333,7 @@ public sealed partial class PreviewPlayer(string ffmpeg) : IDisposable
 
         if (filled == frame.Length)
         {
-            FrameReady?.Invoke(frame);
+            Publish(frame);
         }
     }
 

@@ -49,6 +49,21 @@ public static class RecordingArguments
     /// <summary>Encoders that take ddagrab's D3D11 frames directly (no download to system memory).</summary>
     public static bool AcceptsD3D11(string encoder) => encoder is "h264_nvenc" or "hevc_nvenc" or "h264_amf" or "hevc_amf";
 
+    /// <summary>"time=00:01:23.45" of an FFmpeg progress line in seconds; null for other lines or "time=N/A".</summary>
+    public static double? ProgressSeconds(string line)
+    {
+        var at = line.IndexOf("time=", StringComparison.Ordinal);
+        if (at < 0)
+        {
+            return null;
+        }
+
+        var start = at + 5;
+        var end = line.IndexOf(' ', start);
+        var value = end < 0 ? line[start..] : line[start..end];
+        return TimeSpan.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, out var time) ? time.TotalSeconds : null;
+    }
+
     public static IReadOnlyList<string> Record(RecordingOptions o)
     {
         if (o.Width < 16 || o.Height < 16 || (o.Width & 1) == 1 || (o.Height & 1) == 1)

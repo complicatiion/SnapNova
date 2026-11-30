@@ -83,7 +83,8 @@ public static class Autostart
 }
 
 /// <summary>Options chosen in the setup (Inno Setup writes them to HKA\Software\sksdesign\SnapNova\Setup).</summary>
-public sealed record SetupDefaults(bool StartWithWindows, bool StartInTray, bool MinimizeToTray, bool Animations = true)
+public sealed record SetupDefaults(bool StartWithWindows, bool StartInTray, bool MinimizeToTray, bool Animations = true, string? Theme = null,
+    bool Hints = false)
 {
     private const string Key = @"Software\sksdesign\SnapNova\Setup";
 
@@ -104,7 +105,7 @@ public sealed record SetupDefaults(bool StartWithWindows, bool StartInTray, bool
 
             bool Flag(string name, bool fallback) => key.GetValue(name) is int value ? value != 0 : fallback;
             return new SetupDefaults(Flag("StartWithWindows", false), Flag("StartInTray", true), Flag("MinimizeToTray", true),
-                Flag("Animations", true));
+                Flag("Animations", true), key.GetValue("Theme") as string, Flag("Hints", false));
         }
 
         return null;
